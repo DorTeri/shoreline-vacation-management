@@ -256,45 +256,55 @@ npm test            # 38 tests
 - Notifications are polled every 30 s; there are no WebSockets, SSE or e-mails.
 - "Today" for the past-date rule is the server's `APP_TIMEZONE`. A browser in another time zone can briefly disagree around midnight; the server's answer wins.
 - Requesters see teammates' names and dates in the calendar (as required), but not their reasons.
+- After an action removes the button that opened it (cancelling a request, rejecting from the calendar), keyboard focus returns to the top of the page instead of a nearby element.
 - The frontend types mirror the backend DTOs by hand. Generating them from `root.yaml` would remove that duplication, but needs response schemas in the spec, which only cover inputs and errors today.
 - Logging is `console.error` for unexpected errors only; there is no structured logging or request ID.
 - `npm audit` reports moderate advisories in development tooling (the shadcn-vue CLI, and esbuild 0.15 pulled in by the framework). They don't reach the built app.
 
 ## How I used AI
 
-I built this with Claude (Claude Code) as a pair programmer. This section describes what it did and what I decided.
+I built this with Claude (Claude Code), which wrote the code, the tests and these docs. My part was the direction: what to build, what to review, which recommendations to accept or reject, and what to keep out of scope. I did not write the code by hand.
 
 **What I asked for and decided**
-- **Plan before code.** I asked for the open questions to be listed and settled, and for the tests and DTOs to be thought through, before any code was written. The result is `docs/ARCHITECTURE.md`.
-- **A strict review.** I asked for a review of the finished app as a VP of R&D would do it: functionality, readability, typing and enums. Its findings drove the second round of commits.
-- **No invented business rule.** The review found that a request spanning centuries blocked the server for seconds. The quick fix would have been a maximum vacation length. I asked for no such rule unless it was justified, and for the calculation to be made efficient first. Working days are now counted in constant time, with only a technical bound on accepted dates (2000–2099).
-- **Scope limits for the improvement round**, which I set:
-  - fix rather than rebuild;
-  - no shared types package for a handful of types;
-  - no Docker, even in CI;
-  - tests must never touch the demo database;
-  - don't apply every review recommendation blindly.
-- **Commit attribution.** I asked that the new commits not carry an AI co-author line, and that AI use be disclosed here instead.
+- **Initial implementation from the brief.** I gave the assignment and asked for the open questions, the tests and the DTOs to be thought through before any code was written. The result is `docs/ARCHITECTURE.md`, then the first six commits.
+- **A critical review of the finished app.** I asked for a review as a VP of R&D would do it: functionality, readability, the way the code is written, typing and enums.
+- **Code quality.** I asked for better TypeScript quality, constants for the domain values (roles, statuses, error codes, events), and more readable, maintainable code.
+- **No over-engineering.** I asked to fix rather than rebuild, and to avoid unnecessary architecture: no shared types package for a handful of types, no generic repositories or extra layers, no Docker (CI included), and no recommendation applied without evaluating it first.
+- **No invented business rule.** The review proposed a maximum vacation length to stop a very long date range from blocking the server. I asked to reconsider that and to investigate an efficient date calculation first. Working days are now counted in constant time, with only a technical bound on accepted dates (2000–2099).
+- **Stronger tests and an independent final check.** I asked for stronger tests on a real PostgreSQL database that never touches the demo data, and for a final verification of every requirement, including a clean install, the browser flows, mobile and keyboard use.
+- **Honest history.** I asked that AI use be disclosed here rather than through commit trailers, and that the commit history be consolidated without inventing or backdating work (see *Git history*).
 
-**What the AI did**
-- **Read the framework's source** (router, dev server, codegen) from the npm package instead of guessing its API. This found real traps before they became bugs:
+**What the AI found and fixed on its own**
+- **From reading the framework's source** (router, dev server, codegen) instead of guessing its API:
   - routes are matched in declaration order;
   - query strings are not URL-decoded;
   - the scaffold calls the input parser synchronously;
   - `root.yaml` is found through `process.argv`.
-- **Wrote the code layer by layer**, running the type-checker and tests after each step.
-- **Clicked through the app in a browser** as both roles, on desktop and phone widths.
-- **Reviewed its own code with separate review agents** that did not see its reasoning.
-
-**Mistakes the AI made and caught itself while testing**
-1. **The balance preview used the wrong year.** The request form subtracted a January 2027 request from the 2026 balance. It now uses the balance of the year the vacation starts in.
-2. **Sign-out redirected the next user to the previous user's page.** The "session lost → login?redirect=…" logic also ran on a deliberate sign-out.
-3. **A test that proved nothing.** The first pagination test passed even with the fix removed, because PostgreSQL happened to return a stable order. The test was rewritten to check the tie-breaking order, and it now fails without the fix.
-4. **A flaky test.** A router-guard test timed out once on a cold run because the first navigation compiled every page. The pages are now stubbed in that test.
-5. **A wrong diagnosis.** The AI called `import { cn } from 'cn'` in the shadcn-vue components a generator bug. `cn` is a real package. The rewrite to `@/lib/utils` is harmless, but the diagnosis was wrong.
-6. **Dependency versions.** `npm install` pulled TypeScript 7, which the framework does not target and which is risky for TypeORM's decorators. It was pinned to 5.x in the backend. The frontend uses TypeScript 6, which `vue-tsc` supports.
+- **From the review and its own testing**:
+  - a date range spanning centuries took 14.5 s to answer;
+  - an invalid calendar date in the URL blanked the page;
+  - pagination could repeat rows;
+  - a deleted user's token still worked;
+  - unknown body fields were silently accepted;
+  - oversized CSV exports were cut silently;
+  - network errors signed the user out;
+  - late API responses could overwrite newer ones.
+- **Mistakes in its own work, caught while testing**:
+  1. **The balance preview used the wrong year.** A January 2027 request was subtracted from the 2026 balance.
+  2. **Sign-out redirected the next user to the previous user's page.**
+  3. **A test that proved nothing.** The first pagination test passed even without the fix, because PostgreSQL happened to return a stable order. It now checks the tie-breaking order, and it fails without the fix.
+  4. **A flaky test.** A router-guard test timed out once on a cold run, because the first navigation compiled every page.
+  5. **A phone tap target.** Only the thin strip of dots in a month-view day responded to a tap. Found during the final browser check.
+  6. **A wrong diagnosis.** It called `import { cn } from 'cn'` in the shadcn-vue components a generator bug; `cn` is a real package.
+  7. **Dependency versions.** `npm install` pulled TypeScript 7, which the framework does not target. The backend is pinned to 5.x.
 
 ## Git history
 
-- **First six commits.** They build the app in order: plan, backend, tests, frontend, fixes from browser testing, docs. They carry a `Co-Authored-By: Claude` trailer.
-- **Later commits** are the review round: one fix, refactor or test per commit, with formatting-only changes kept in separate `style:` commits. They carry no trailer; AI use is described in the section above.
+The history follows the real stages of the work:
+
+1. **Initial implementation**: six commits. The plan, the backend, its tests, the frontend, fixes from browser testing, then the README.
+2. **Review and targeted improvements**: backend (date calculation, database integrity, authentication and validation, types, permissions, started requests), then frontend (types and session, async and error handling, UI and accessibility, tests).
+3. **Tooling and formatting**: lint, format, Node version and CI, with the Prettier reformat in its own formatting-only commit.
+4. **Docs and final verification.**
+
+The improvement round was made as about forty small commits. Before submission they were grouped into the commits above, by area. The resulting code is identical, and the author dates are those of the original work. The commits were made with Claude Code, as described in the section above. Its `Co-Authored-By` lines were removed from the messages, and this README is where AI use is disclosed.

@@ -146,7 +146,7 @@ Clicking an entry opens a details dialog; validators get Approve / Reject button
 
 ## 7. Changes after the first version
 
-Made after a review of the finished app; each is one commit.
+Made after a review of the finished app, grouped into commits by area.
 
 - **Working days in constant time.** Counting day by day made a request spanning centuries take seconds. It is now
   full weeks × 5 plus at most six days. Dates must fall between 2000 and 2099. That is a technical input bound,
