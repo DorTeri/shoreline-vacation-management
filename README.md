@@ -5,13 +5,17 @@ A web app to request and validate vacations, with two roles:
 - **Requester**: submits vacation requests, edits or cancels them while they are pending, and follows their status.
 - **Validator**: reviews every request (filter by status and employee, sort by employee, dates, status or submission date, paginated) and approves or rejects it. A rejection needs a comment. Validators also manage requester accounts and their yearly allowance.
 
-Both roles share a **team calendar** (month and week views). Validators can approve or reject pending requests straight from it.
+Both roles share a **team calendar** (month, week and a per-person timeline). Validators can approve or reject pending requests straight from it, and land on a **team overview**: what is waiting, who is off, and how the allowance is being used.
 
-| Team calendar | Review with team coverage |
+The interface has its own look, *Shoreline*: a sunrise over the sea on the sign-in page, a teal palette and a sun-on-the-horizon mark.
+
+| Sign in | Team overview (validator) |
 |---|---|
-| ![Team calendar](docs/screenshots/calendar-month.jpg) | ![Review dialog](docs/screenshots/review-dialog.jpg) |
-| **My requests + leave balance** | **Validator list** |
-| ![My requests](docs/screenshots/my-requests.jpg) | ![Review list](docs/screenshots/review-list.jpg) |
+| ![Sign in](docs/screenshots/login.jpg) | ![Team overview](docs/screenshots/overview.jpg) |
+| **Review with the details panel** | **Team calendar** |
+| ![Review](docs/screenshots/review.jpg) | ![Team calendar](docs/screenshots/calendar-month.jpg) |
+| **My requests + leave balance** | |
+| ![My requests](docs/screenshots/my-requests.jpg) | |
 
 ## Stack
 
@@ -39,7 +43,7 @@ backend/                 Node.js API on the Common Event Framework
     handlers/            thin adapters: one DTO parser + one handler per route
     dto/                 zod request schemas, response DTO mappers, CSV
     domain/              pure business rules, dates, errors, enums, limits (no I/O)
-    services/            use cases: requests, calendar, balance, auth, notifications, users, employees
+    services/            use cases: requests, calendar, balance, auth, notifications, users, employees, stats
     events/              in-process domain events -> audit trail + notifications
     database/            entities, migrations, shared queries, create/migrate/seed scripts
     container.ts         composition root (manual dependency injection)
@@ -51,9 +55,9 @@ frontend/                Vue 3 application
   src/stores             auth (session), notifications
   src/router             routes + guard (nothing but /login without a session)
   src/composables        useAsyncData (loading/error/stale responses), useDeepLinkDialog
-  src/lib                pure helpers: dates, calendar grid, URL query parsing, form validation, status styles
-  src/views              Login, MyRequests, Review, Employees, Calendar, NotFound
-  src/components         requests/, calendar/, employees/, notifications/, ui/ (generated shadcn-vue)
+  src/lib                pure helpers: dates, calendar grid and timeline, overview analytics, URL query parsing, form validation, status styles
+  src/views              Login, Overview, MyRequests, Review, Employees, Calendar, NotFound
+  src/components         brand/, layout/, common/, requests/, calendar/, employees/, notifications/, ui/ (generated shadcn-vue)
 docs/ARCHITECTURE.md     the plan written before coding, with the decisions taken since
 ```
 
@@ -120,11 +124,11 @@ GitHub Actions (`.github/workflows/ci.yml`) runs type-check, lint, format check,
 
 ```bash
 cd backend
-npm test            # 147 tests: 44 unit + 103 integration (needs PostgreSQL, nothing to set up by hand)
+npm test            # 152 tests: 45 unit + 107 integration (needs PostgreSQL, nothing to set up by hand)
 npm run test:unit   # unit tests only, no database
 
 cd frontend
-npm test            # 55 tests
+npm test            # 60 tests
 ```
 
 **Backend.** The integration tests use their own database, **`vacation_management_test`**, which is created and migrated before the run with the credentials from `backend/.env`. They never touch the demo database. Every test starts from empty tables.
@@ -142,7 +146,8 @@ npm test            # 55 tests
 - the employee form (validation, server errors shown on the right field) and the employees page (search, refused deactivation);
 - sorting (column toggling, the same order rules as the server) and the sortable column header;
 - the notifications store (a new notification tells the open lists to reload);
-- the calendar grid.
+- the calendar grid and the month timeline;
+- the overview analytics (working days per month, next time off, who is off, crowded days).
 
 ### Business rules: where they are enforced and tested
 
@@ -157,7 +162,7 @@ npm test            # 55 tests
 
 ## My features
 
-The brief asks for five; employee management was added last as a sixth.
+The brief asks for five; employee management and the team overview were added last.
 
 ### 1. Leave balance (yearly allowance in working days)
 
@@ -165,7 +170,7 @@ The brief asks for five; employee management was added last as a sixth.
   - Each user has a yearly allowance (25 working days in the seed). Pending and approved requests use it up; weekends don't count.
   - The backend refuses a request that doesn't fit (`422 INSUFFICIENT_BALANCE`), on create and on edit.
   - A request that crosses New Year is checked against each year separately.
-  - The request form shows a live preview ("5 working days · 19 left in 2027 after this"), and the balance card can switch between this year and next year.
+  - The request form shows a live preview: the vacation days the dates use, and what is left in that year after them. The balance card can switch between this year and next year.
 - **Why**: without it, nothing stops someone from asking for 60 days, and the validator has to do the maths by hand. The rule belongs in the backend.
 - **Try it**: sign in as Alice, click *New request*, pick dates and watch the preview. Ask for more than what's left and the server refuses. API: `GET /me/balance?year=2027`.
 
@@ -223,6 +228,25 @@ The brief asks for five; employee management was added last as a sixth.
   - Deactivation is refused while the employee has pending requests (`409 PENDING_REQUESTS_EXIST`). Nothing is cancelled or rejected silently: the validator resolves them first, and the dialog links to them.
   - Reactivation restores access, with all history intact.
 - **Try it**: as Claire, open *Employees* and click *New employee*. Give the new employee 12 days, then sign in as them: the balance card shows 12. Submit a 5-day request. As Claire, try lowering the allowance to 4: refused. Try deactivating: refused while the request is pending. Reject the request, deactivate, and the employee's open session ends. API: `GET /employees`, `POST /employees`, `PUT /employees/:id`, `POST /employees/:id/deactivate`, `POST /employees/:id/reactivate`.
+
+### 7. Team overview and analytics
+
+- **What it does**:
+  - Validators land on an *Overview* page showing four headline numbers: pending requests (and how long the oldest has waited), who is off today, days approved this year, and crowded days (3 or more people off) in the next 30 days.
+  - Below them:
+    - vacation days per month, approved and pending stacked, for this year or next;
+    - the allowance each person has used;
+    - a two-week "who's off" grid (select a block to open the request);
+    - the five pending requests that start soonest, flagged when they overlap someone else.
+  - On wide screens the *Review* page shows the selected request beside the table, with the employee's balance for that year. *Employees* shows each person's usage.
+  - Requesters see their balance as a ring, a countdown to their next time off and their days per month.
+- **Why**: the validator should see where attention is needed without opening four pages, and a requester should see at a glance what is left and what is next.
+- **How**:
+  - One validator-only endpoint, `GET /stats/overview?year=2027`, counts working days per month and per person with the same rules as the balance.
+  - A request that crosses a month or New Year is split between them.
+  - The two-week grid and the crowded days reuse the calendar API.
+  - Everything reloads when a notification arrives.
+- **Try it**: sign in as Claire. Approve Alice's pending request from *Waiting for you*: the headline numbers, the chart and the allowance bars move with it.
 
 ## Technical decisions
 

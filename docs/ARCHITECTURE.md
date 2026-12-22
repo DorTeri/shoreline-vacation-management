@@ -92,6 +92,7 @@ and are called by the service. Overlap is checked by the service (query) **and**
 | POST | /requests/:id/reject | VALIDATOR | Reject (comment required) |
 | GET | /requests/:id/conflicts | VALIDATOR | Teammates off during the same dates (feature) |
 | GET | /calendar?from&to | authenticated | Pending + approved overlapping range (≤ 93 days) |
+| GET | /stats/overview?year | VALIDATOR | Team overview: pending count, who is off today, working days per month and per person (feature) |
 | GET | /users | VALIDATOR | Users list for the filter |
 | GET | /employees | VALIDATOR | Requester accounts, active and inactive (feature) |
 | POST | /employees | VALIDATOR | Create a requester: name, email, initial password, allowance (feature) |
