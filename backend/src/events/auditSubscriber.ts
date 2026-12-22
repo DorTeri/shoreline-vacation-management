@@ -14,7 +14,9 @@ interface EditableFields {
 function describeEdit(before: EditableFields, after: EditableFields): string {
 	const changes: string[] = [];
 	if (before.startDate !== after.startDate || before.endDate !== after.endDate) {
-		changes.push(`Dates changed from ${before.startDate} → ${before.endDate} to ${after.startDate} → ${after.endDate}`);
+		changes.push(
+			`Dates changed from ${before.startDate} → ${before.endDate} to ${after.startDate} → ${after.endDate}`,
+		);
 	}
 	if (before.reason !== after.reason) changes.push("Reason changed");
 	return changes.length > 0 ? changes.join("; ") : "Saved without changes";

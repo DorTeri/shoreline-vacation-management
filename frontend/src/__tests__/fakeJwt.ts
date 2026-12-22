@@ -1,6 +1,7 @@
 import { Role } from '@/types/api'
 
-const base64url = (value: object) => btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+const base64url = (value: object) =>
+  btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 
 /** An unsigned token with the claims the backend puts in a real one (the browser never verifies the signature). */
 export function fakeJwt(role: Role = Role.REQUESTER, claims: Record<string, unknown> = {}): string {

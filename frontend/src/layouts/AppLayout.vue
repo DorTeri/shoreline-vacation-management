@@ -52,7 +52,9 @@ async function logout() {
     <header class="sticky top-0 z-30 border-b bg-background/95 backdrop-blur">
       <div class="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 sm:gap-6">
         <RouterLink to="/" class="flex items-center gap-2 font-semibold">
-          <span class="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground"><Plane class="size-4" /></span>
+          <span class="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground"
+            ><Plane class="size-4"
+          /></span>
           Vacations
         </RouterLink>
         <nav class="flex gap-1">
@@ -73,7 +75,9 @@ async function logout() {
           <DropdownMenu>
             <DropdownMenuTrigger as-child>
               <Button variant="ghost" class="gap-2 px-1.5">
-                <Avatar class="size-7"><AvatarFallback class="text-xs">{{ initials }}</AvatarFallback></Avatar>
+                <Avatar class="size-7"
+                  ><AvatarFallback class="text-xs">{{ initials }}</AvatarFallback></Avatar
+                >
                 <span class="hidden text-sm md:inline">{{ auth.user?.fullName }}</span>
               </Button>
             </DropdownMenuTrigger>
@@ -81,7 +85,9 @@ async function logout() {
               <DropdownMenuLabel>
                 <p>{{ auth.user?.fullName }}</p>
                 <p class="text-xs font-normal text-muted-foreground">{{ auth.user?.email }}</p>
-                <p class="mt-1 text-xs font-normal text-muted-foreground">{{ auth.isValidator ? 'Validator' : 'Requester' }}</p>
+                <p class="mt-1 text-xs font-normal text-muted-foreground">
+                  {{ auth.isValidator ? 'Validator' : 'Requester' }}
+                </p>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem @select="logout"><LogOut /> Sign out</DropdownMenuItem>

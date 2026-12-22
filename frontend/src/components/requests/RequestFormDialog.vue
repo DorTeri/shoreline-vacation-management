@@ -5,7 +5,14 @@ import { requestsApi, usersApi } from '@/api'
 import { toApiError } from '@/api/http'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -64,7 +71,10 @@ const preview = computed(() => {
   if (!isValidDate(form.startDate) || !isValidDate(form.endDate) || form.endDate < form.startDate) return null
   const working = workingDays(form.startDate, form.endDate)
   // When editing, the request's current days are already counted in that year's balance.
-  const alreadyCounted = props.request && props.request.startDate.slice(0, 4) === balance.value?.year.toString() ? props.request.workingDays : 0
+  const alreadyCounted =
+    props.request && props.request.startDate.slice(0, 4) === balance.value?.year.toString()
+      ? props.request.workingDays
+      : 0
   const remaining = balance.value ? balance.value.remainingDays + alreadyCounted - working : null
   return { days: calendarDays(form.startDate, form.endDate), working, remaining, year: balance.value?.year }
 })
@@ -77,7 +87,9 @@ async function submit() {
   try {
     const input = { startDate: form.startDate, endDate: form.endDate, reason: form.reason.trim() || null }
     const saved = props.request ? await requestsApi.update(props.request.id, input) : await requestsApi.create(input)
-    toast.success(isEdit.value ? 'Request updated' : 'Request submitted', { description: 'A validator has been notified.' })
+    toast.success(isEdit.value ? 'Request updated' : 'Request submitted', {
+      description: 'A validator has been notified.',
+    })
     emit('saved', saved)
     open.value = false
   } catch (error) {
@@ -102,19 +114,41 @@ async function submit() {
         <div class="grid grid-cols-2 gap-3">
           <div class="grid gap-1.5">
             <Label for="startDate">Start date</Label>
-            <Input id="startDate" v-model="form.startDate" type="date" :min="minDate" :max="MAX_DATE" :aria-invalid="!!fieldErrors.startDate" required />
+            <Input
+              id="startDate"
+              v-model="form.startDate"
+              type="date"
+              :min="minDate"
+              :max="MAX_DATE"
+              :aria-invalid="!!fieldErrors.startDate"
+              required
+            />
             <p v-if="fieldErrors.startDate" class="text-xs text-destructive">{{ fieldErrors.startDate }}</p>
           </div>
           <div class="grid gap-1.5">
             <Label for="endDate">End date</Label>
-            <Input id="endDate" v-model="form.endDate" type="date" :min="form.startDate || minDate" :max="MAX_DATE" :aria-invalid="!!fieldErrors.endDate" required />
+            <Input
+              id="endDate"
+              v-model="form.endDate"
+              type="date"
+              :min="form.startDate || minDate"
+              :max="MAX_DATE"
+              :aria-invalid="!!fieldErrors.endDate"
+              required
+            />
             <p v-if="fieldErrors.endDate" class="text-xs text-destructive">{{ fieldErrors.endDate }}</p>
           </div>
         </div>
 
         <div class="grid gap-1.5">
           <Label for="reason">Reason <span class="font-normal text-muted-foreground">(optional)</span></Label>
-          <Textarea id="reason" v-model="form.reason" rows="3" :maxlength="REASON_MAX_LENGTH" placeholder="e.g. Family trip" />
+          <Textarea
+            id="reason"
+            v-model="form.reason"
+            rows="3"
+            :maxlength="REASON_MAX_LENGTH"
+            placeholder="e.g. Family trip"
+          />
           <p v-if="fieldErrors.reason" class="text-xs text-destructive">{{ fieldErrors.reason }}</p>
         </div>
 
@@ -124,7 +158,11 @@ async function submit() {
           <template v-if="preview.remaining !== null">
             ·
             <span :class="preview.remaining < 0 ? 'font-medium text-destructive' : 'text-muted-foreground'">
-              {{ preview.remaining < 0 ? `exceeds your ${preview.year} balance by ${-preview.remaining}` : `${preview.remaining} left in ${preview.year} after this` }}
+              {{
+                preview.remaining < 0
+                  ? `exceeds your ${preview.year} balance by ${-preview.remaining}`
+                  : `${preview.remaining} left in ${preview.year} after this`
+              }}
             </span>
           </template>
         </div>

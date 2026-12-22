@@ -53,7 +53,12 @@ describe("Role permissions", () => {
 
 	it("checks roles in the services too, not only in root.yaml", async () => {
 		const { requests, users } = await getContainer();
-		const asRequester = { id: owner.user.id, email: owner.user.email, fullName: owner.user.fullName, role: owner.user.role };
+		const asRequester = {
+			id: owner.user.id,
+			email: owner.user.email,
+			fullName: owner.user.fullName,
+			role: owner.user.role,
+		};
 		const asValidator = { ...asRequester, id: validator.user.id, role: validator.user.role };
 
 		await expect(requests.list(asRequester, { page: 1, pageSize: 10 })).rejects.toBeInstanceOf(ForbiddenError);

@@ -42,7 +42,10 @@ export function assertNoOverlap(existing: DateRange[]): void {
 /** Rule 4: only pending requests can be edited or cancelled by their owner. */
 export function assertEditableByOwner(status: RequestStatus): void {
 	if (status !== RequestStatus.PENDING) {
-		throw new ConflictError(ErrorCode.NOT_PENDING, `Only pending requests can be changed; this one is ${status.toLowerCase()}.`);
+		throw new ConflictError(
+			ErrorCode.NOT_PENDING,
+			`Only pending requests can be changed; this one is ${status.toLowerCase()}.`,
+		);
 	}
 }
 
@@ -131,6 +134,9 @@ export const MAX_CALENDAR_RANGE_DAYS = 93;
 export function assertCalendarRange(from: IsoDate, to: IsoDate): void {
 	assertValidRange(from, to);
 	if (calendarDays(from, to) > MAX_CALENDAR_RANGE_DAYS) {
-		throw new BusinessRuleError(ErrorCode.RANGE_TOO_LARGE, `The calendar range cannot exceed ${MAX_CALENDAR_RANGE_DAYS} days.`);
+		throw new BusinessRuleError(
+			ErrorCode.RANGE_TOO_LARGE,
+			`The calendar range cannot exceed ${MAX_CALENDAR_RANGE_DAYS} days.`,
+		);
 	}
 }

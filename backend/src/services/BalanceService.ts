@@ -20,7 +20,13 @@ export class BalanceService {
 	) {}
 
 	/** Working days used per year by the user's blocking requests touching [firstYear, lastYear]. */
-	async usage(m: EntityManager, userId: string, firstYear: number, lastYear: number, excludeRequestId?: string): Promise<UsageByYear> {
+	async usage(
+		m: EntityManager,
+		userId: string,
+		firstYear: number,
+		lastYear: number,
+		excludeRequestId?: string,
+	): Promise<UsageByYear> {
 		const requests = await m.getRepository(VacationRequestEntity).find({
 			where: {
 				...blockingRequestsOverlapping(`${firstYear}-01-01`, `${lastYear}-12-31`),

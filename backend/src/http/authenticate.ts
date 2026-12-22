@@ -6,7 +6,11 @@ import { RoutePolicy } from "./routePolicy";
 import { AppEvent } from "./types";
 
 /** Applies a route policy: 401 without a valid token or for a deleted user, 403 when the role is not allowed. */
-export async function authenticate(event: AppEvent, policy: RoutePolicy, auth: AuthService): Promise<AuthUser | undefined> {
+export async function authenticate(
+	event: AppEvent,
+	policy: RoutePolicy,
+	auth: AuthService,
+): Promise<AuthUser | undefined> {
 	if (policy.public) return undefined;
 
 	const header = readHeader(event, "authorization");

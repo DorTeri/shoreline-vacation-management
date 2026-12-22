@@ -47,27 +47,44 @@ describe("Validator list, export and calendar", () => {
 		const createdAt = new Date("2026-06-01T10:00:00Z");
 		const repo = ds.getRepository(VacationRequestEntity);
 		for (let i = 0; i < 12; i++) {
-			await repo.insert({ userId: bob.user.id, startDate: day(40 + i * 2), endDate: day(40 + i * 2), status: RequestStatus.PENDING, createdAt });
+			await repo.insert({
+				userId: bob.user.id,
+				startDate: day(40 + i * 2),
+				endDate: day(40 + i * 2),
+				status: RequestStatus.PENDING,
+				createdAt,
+			});
 		}
 
 		const seen: string[] = [];
 		for (let page = 1; page <= 5; page++) {
-			const res = await call("GET", "/requests", { token: validator.token, query: { pageSize: "4", page: String(page) } });
+			const res = await call("GET", "/requests", {
+				token: validator.token,
+				query: { pageSize: "4", page: String(page) },
+			});
 			seen.push(...res.body.items.map((r: { id: string }) => r.id));
 		}
 		expect(seen).toHaveLength(17);
 		expect(new Set(seen).size).toBe(17);
 		// The 12 tied rows come back in a defined order (id descending), not whatever the planner picks.
-		const tied = await ds.getRepository(VacationRequestEntity).find({ where: { userId: bob.user.id, status: RequestStatus.PENDING } });
+		const tied = await ds
+			.getRepository(VacationRequestEntity)
+			.find({ where: { userId: bob.user.id, status: RequestStatus.PENDING } });
 		const tiedIds = new Set(tied.filter((r) => r.startDate >= day(40)).map((r) => r.id));
 		const tiedInListOrder = seen.filter((id) => tiedIds.has(id));
 		expect(tiedInListOrder).toEqual([...tiedInListOrder].sort().reverse());
 	});
 
 	it("validates list query parameters", async () => {
-		const res = await call("GET", "/requests", { token: validator.token, query: { status: "MAYBE", pageSize: "1000" } });
+		const res = await call("GET", "/requests", {
+			token: validator.token,
+			query: { status: "MAYBE", pageSize: "1000" },
+		});
 		expect(res.status).toBe(400);
-		expect(res.body.error.details.fields.map((f: { field: string }) => f.field).sort()).toEqual(["pageSize", "status"]);
+		expect(res.body.error.details.fields.map((f: { field: string }) => f.field).sort()).toEqual([
+			"pageSize",
+			"status",
+		]);
 	});
 
 	it("lists only my own requests for a requester", async () => {
@@ -101,7 +118,10 @@ describe("Validator list, export and calendar", () => {
 	});
 
 	it("shows teammates who are off on the same dates", async () => {
-		const bobs = await call("GET", "/requests", { token: validator.token, query: { userId: bob.user.id, status: "PENDING" } });
+		const bobs = await call("GET", "/requests", {
+			token: validator.token,
+			query: { userId: bob.user.id, status: "PENDING" },
+		});
 		const res = await call("GET", `/requests/${bobs.body.items[0].id}/conflicts`, { token: validator.token });
 		expect(res.status).toBe(200);
 		expect(res.body).toHaveLength(1);
@@ -124,19 +144,34 @@ describe("Validator list, export and calendar", () => {
 
 		it("gives name, dates, number of days and status, and hides other people's reasons from requesters", async () => {
 			await insertRequest(bob.user.id, day(50), day(52), RequestStatus.APPROVED);
-			const asAlice = await call("GET", "/calendar", { token: alice.token, query: { from: day(45), to: day(60) } });
-			expect(asAlice.body.entries[0]).toMatchObject({ userName: "Bob B", days: 3, status: "APPROVED", isMine: false, reason: null });
+			const asAlice = await call("GET", "/calendar", {
+				token: alice.token,
+				query: { from: day(45), to: day(60) },
+			});
+			expect(asAlice.body.entries[0]).toMatchObject({
+				userName: "Bob B",
+				days: 3,
+				status: "APPROVED",
+				isMine: false,
+				reason: null,
+			});
 		});
 
 		it("is available to validators", async () => {
-			const res = await call("GET", "/calendar", { token: validator.token, query: { from: day(0), to: day(40) } });
+			const res = await call("GET", "/calendar", {
+				token: validator.token,
+				query: { from: day(0), to: day(40) },
+			});
 			expect(res.status).toBe(200);
 			expect(res.body.entries).toHaveLength(3);
 		});
 
 		it("accepts exactly 93 days and refuses 94", async () => {
 			const ok = await call("GET", "/calendar", { token: alice.token, query: { from: day(0), to: day(92) } });
-			const tooLong = await call("GET", "/calendar", { token: alice.token, query: { from: day(0), to: day(93) } });
+			const tooLong = await call("GET", "/calendar", {
+				token: alice.token,
+				query: { from: day(0), to: day(93) },
+			});
 			expect(ok.status).toBe(200);
 			expect(tooLong.status).toBe(422);
 			expect(tooLong.body.error.code).toBe("RANGE_TOO_LARGE");
@@ -149,8 +184,14 @@ describe("Validator list, export and calendar", () => {
 		});
 
 		it("validates the range", async () => {
-			const backwards = await call("GET", "/calendar", { token: alice.token, query: { from: day(10), to: day(1) } });
-			const tooLong = await call("GET", "/calendar", { token: alice.token, query: { from: day(0), to: day(200) } });
+			const backwards = await call("GET", "/calendar", {
+				token: alice.token,
+				query: { from: day(10), to: day(1) },
+			});
+			const tooLong = await call("GET", "/calendar", {
+				token: alice.token,
+				query: { from: day(0), to: day(200) },
+			});
 			const missing = await call("GET", "/calendar", { token: alice.token });
 			expect([backwards.status, tooLong.status, missing.status]).toEqual([422, 422, 400]);
 		});

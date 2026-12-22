@@ -13,7 +13,8 @@ export const listNotifications: RouteHandler = async (_input, event): Promise<No
 };
 
 // POST /notifications/:id/read
-export const parseNotificationId: InputParser<{ id: string }> = (event) => validate(idParamSchema, readPathParams(event));
+export const parseNotificationId: InputParser<{ id: string }> = (event) =>
+	validate(idParamSchema, readPathParams(event));
 
 export const markNotificationRead: RouteHandler<{ id: string }> = async ({ id }, event) => {
 	const { notifications } = await getContainer();

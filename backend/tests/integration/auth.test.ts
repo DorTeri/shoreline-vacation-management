@@ -12,7 +12,9 @@ describe("Authentication", () => {
 
 	it("logs in with valid credentials (email is case-insensitive) and returns a usable token", async () => {
 		const { user } = await createRequester();
-		const res = await call("POST", "/auth/login", { body: { email: user.email.toUpperCase(), password: PASSWORD } });
+		const res = await call("POST", "/auth/login", {
+			body: { email: user.email.toUpperCase(), password: PASSWORD },
+		});
 		expect(res.status).toBe(200);
 		expect(res.body.user).toMatchObject({ id: user.id, role: "REQUESTER" });
 		expect(res.body.user).not.toHaveProperty("passwordHash");
@@ -24,7 +26,9 @@ describe("Authentication", () => {
 
 	it("trims and lower-cases the email before checking it", async () => {
 		const { user } = await createRequester();
-		const res = await call("POST", "/auth/login", { body: { email: `  ${user.email.toUpperCase()} `, password: PASSWORD } });
+		const res = await call("POST", "/auth/login", {
+			body: { email: `  ${user.email.toUpperCase()} `, password: PASSWORD },
+		});
 		expect(res.status).toBe(200);
 		expect(res.body.user.id).toBe(user.id);
 	});
@@ -56,9 +60,13 @@ describe("Authentication", () => {
 			subject: user.id,
 			expiresIn: -10,
 		});
-		const forged = jwt.sign({ email: user.email, name: user.fullName, role: "VALIDATOR" }, "another-secret-another-secret", {
-			subject: user.id,
-		});
+		const forged = jwt.sign(
+			{ email: user.email, name: user.fullName, role: "VALIDATOR" },
+			"another-secret-another-secret",
+			{
+				subject: user.id,
+			},
+		);
 
 		for (const token of [undefined, "garbage", expired, forged]) {
 			const res = await call("GET", "/requests/mine", { token });

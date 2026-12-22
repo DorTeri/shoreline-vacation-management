@@ -6,7 +6,13 @@ const envReady = loadEnv();
 import "./generated/HandlerRegistry";
 
 import * as path from "node:path";
-import { APIGatewayProxyStructuredResultV2, Context, LambdaEvent, setLambdaContext, startDevServer } from "commoneventframework";
+import {
+	APIGatewayProxyStructuredResultV2,
+	Context,
+	LambdaEvent,
+	setLambdaContext,
+	startDevServer,
+} from "commoneventframework";
 import { createDispatcher } from "./http/dispatch";
 
 const dispatch = createDispatcher({ yamlPath: path.join(__dirname, "root.yaml") });

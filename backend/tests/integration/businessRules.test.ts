@@ -4,7 +4,15 @@ import { VacationRequestEntity } from "../../src/database/entities";
 import { translateDatabaseError } from "../../src/database/pgErrors";
 import { RequestStatus } from "../../src/domain/enums";
 import { call } from "../support/api";
-import { createRequester, createValidator, day, insertRequest, resetDatabase, today, TestUser } from "../support/fixtures";
+import {
+	createRequester,
+	createValidator,
+	day,
+	insertRequest,
+	resetDatabase,
+	today,
+	TestUser,
+} from "../support/fixtures";
 
 const submit = (who: TestUser, startDate: string, endDate: string, reason?: string) =>
 	call("POST", "/requests", { token: who.token, body: { startDate, endDate, reason } });
@@ -42,12 +50,15 @@ describe("Business rules (through the API)", () => {
 	});
 
 	describe("Rule 2: no overlapping requests for the same user", () => {
-		it.each([RequestStatus.PENDING, RequestStatus.APPROVED])("refuses an overlap with a %s request", async (status) => {
-			await insertRequest(alice.user.id, day(10), day(14), status);
-			const res = await submit(alice, day(14), day(16));
-			expect(res.status).toBe(409);
-			expect(res.body.error.code).toBe("OVERLAPPING_REQUEST");
-		});
+		it.each([RequestStatus.PENDING, RequestStatus.APPROVED])(
+			"refuses an overlap with a %s request",
+			async (status) => {
+				await insertRequest(alice.user.id, day(10), day(14), status);
+				const res = await submit(alice, day(14), day(16));
+				expect(res.status).toBe(409);
+				expect(res.body.error.code).toBe("OVERLAPPING_REQUEST");
+			},
+		);
 
 		it.each([RequestStatus.REJECTED, RequestStatus.CANCELLED])("ignores %s requests", async (status) => {
 			await insertRequest(alice.user.id, day(10), day(14), status);
@@ -117,7 +128,12 @@ describe("Business rules (through the API)", () => {
 				body: { startDate: day(7), endDate: day(9), reason: "Longer trip" },
 			});
 			expect(edited.status).toBe(200);
-			expect(edited.body).toMatchObject({ startDate: day(7), endDate: day(9), reason: "Longer trip", status: "PENDING" });
+			expect(edited.body).toMatchObject({
+				startDate: day(7),
+				endDate: day(9),
+				reason: "Longer trip",
+				status: "PENDING",
+			});
 
 			const cancelled = await call("POST", `/requests/${created.body.id}/cancel`, { token: alice.token });
 			expect(cancelled.status).toBe(200);
@@ -128,13 +144,19 @@ describe("Business rules (through the API)", () => {
 			expect(again.body.error.code).toBe("NOT_PENDING");
 		});
 
-		it.each([RequestStatus.APPROVED, RequestStatus.REJECTED])("refuses to edit or cancel a %s request", async (status) => {
-			const request = await insertRequest(alice.user.id, day(5), day(6), status);
-			const edit = await call("PUT", `/requests/${request.id}`, { token: alice.token, body: { startDate: day(8), endDate: day(9) } });
-			const cancel = await call("POST", `/requests/${request.id}/cancel`, { token: alice.token });
-			expect([edit.status, cancel.status]).toEqual([409, 409]);
-			expect(edit.body.error.code).toBe("NOT_PENDING");
-		});
+		it.each([RequestStatus.APPROVED, RequestStatus.REJECTED])(
+			"refuses to edit or cancel a %s request",
+			async (status) => {
+				const request = await insertRequest(alice.user.id, day(5), day(6), status);
+				const edit = await call("PUT", `/requests/${request.id}`, {
+					token: alice.token,
+					body: { startDate: day(8), endDate: day(9) },
+				});
+				const cancel = await call("POST", `/requests/${request.id}/cancel`, { token: alice.token });
+				expect([edit.status, cancel.status]).toEqual([409, 409]);
+				expect(edit.body.error.code).toBe("NOT_PENDING");
+			},
+		);
 
 		describe("a pending request whose start date has passed", () => {
 			let started: VacationRequestEntity;
@@ -167,7 +189,10 @@ describe("Business rules (through the API)", () => {
 
 		it("hides other people's requests (404, not 403)", async () => {
 			const request = await insertRequest(bob.user.id, day(5), day(6));
-			const edit = await call("PUT", `/requests/${request.id}`, { token: alice.token, body: { startDate: day(8), endDate: day(9) } });
+			const edit = await call("PUT", `/requests/${request.id}`, {
+				token: alice.token,
+				body: { startDate: day(8), endDate: day(9) },
+			});
 			const cancel = await call("POST", `/requests/${request.id}/cancel`, { token: alice.token });
 			const read = await call("GET", `/requests/${request.id}`, { token: alice.token });
 			expect([edit.status, cancel.status, read.status]).toEqual([404, 404, 404]);
@@ -206,7 +231,9 @@ describe("Business rules (through the API)", () => {
 			const request = await insertRequest(alice.user.id, day(5), day(6));
 			const ds = await getDataSource();
 			const failure = await ds
-				.query(`UPDATE vacation_requests SET status = 'REJECTED', review_comment = '  ' WHERE id = $1`, [request.id])
+				.query(`UPDATE vacation_requests SET status = 'REJECTED', review_comment = '  ' WHERE id = $1`, [
+					request.id,
+				])
 				.catch((error: unknown) => error);
 			const translated = translateDatabaseError(failure);
 			expect(translated).toMatchObject({ code: "REJECTION_COMMENT_REQUIRED", status: 422 });
@@ -224,14 +251,20 @@ describe("Business rules (through the API)", () => {
 		it("forbids requesters, even on their own request", async () => {
 			const request = await insertRequest(alice.user.id, day(5), day(6));
 			const approve = await call("POST", `/requests/${request.id}/approve`, { token: alice.token });
-			const reject = await call("POST", `/requests/${request.id}/reject`, { token: alice.token, body: { comment: "x" } });
+			const reject = await call("POST", `/requests/${request.id}/reject`, {
+				token: alice.token,
+				body: { comment: "x" },
+			});
 			expect([approve.status, reject.status]).toEqual([403, 403]);
 		});
 
 		it("reviews a request only once", async () => {
 			const request = await insertRequest(alice.user.id, day(5), day(6));
 			await call("POST", `/requests/${request.id}/approve`, { token: validator.token });
-			const res = await call("POST", `/requests/${request.id}/reject`, { token: validator.token, body: { comment: "Changed my mind" } });
+			const res = await call("POST", `/requests/${request.id}/reject`, {
+				token: validator.token,
+				body: { comment: "Changed my mind" },
+			});
 			expect(res.status).toBe(409);
 			expect(res.body.error.code).toBe("NOT_PENDING");
 		});
@@ -247,7 +280,9 @@ describe("Business rules (through the API)", () => {
 		});
 
 		it("returns 404 for an unknown request", async () => {
-			const res = await call("POST", "/requests/00000000-0000-4000-8000-000000000000/approve", { token: validator.token });
+			const res = await call("POST", "/requests/00000000-0000-4000-8000-000000000000/approve", {
+				token: validator.token,
+			});
 			expect(res.status).toBe(404);
 		});
 	});

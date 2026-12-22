@@ -166,7 +166,10 @@ export class VacationRequestService {
 	// ---------- Shared ----------
 
 	/** Owner or validator only. A requester asking for someone else's request gets 404, not 403. */
-	async getDetail(actor: AuthUser, id: string): Promise<{ request: VacationRequestEntity; history: RequestHistoryEntity[] }> {
+	async getDetail(
+		actor: AuthUser,
+		id: string,
+	): Promise<{ request: VacationRequestEntity; history: RequestHistoryEntity[] }> {
 		const request = await this.getEntity(id);
 		if (actor.role !== Role.VALIDATOR && request.userId !== actor.id) {
 			throw new NotFoundError("Vacation request");
@@ -197,9 +200,15 @@ export class VacationRequestService {
 			await m.getRepository(VacationRequestEntity).save(request);
 
 			if (decision.status === RequestStatus.APPROVED) {
-				await this.bus.publish({ type: VacationEventType.APPROVED, request, actor, comment: decision.comment }, m);
+				await this.bus.publish(
+					{ type: VacationEventType.APPROVED, request, actor, comment: decision.comment },
+					m,
+				);
 			} else {
-				await this.bus.publish({ type: VacationEventType.REJECTED, request, actor, comment: decision.comment }, m);
+				await this.bus.publish(
+					{ type: VacationEventType.REJECTED, request, actor, comment: decision.comment },
+					m,
+				);
 			}
 		});
 		return this.getEntity(id);
@@ -234,13 +243,17 @@ export class VacationRequestService {
 	}
 
 	private async lockUser(m: EntityManager, userId: string): Promise<UserEntity> {
-		const user = await m.getRepository(UserEntity).findOne({ where: { id: userId }, lock: { mode: "pessimistic_write" } });
+		const user = await m
+			.getRepository(UserEntity)
+			.findOne({ where: { id: userId }, lock: { mode: "pessimistic_write" } });
 		if (!user) throw new NotFoundError("User");
 		return user;
 	}
 
 	private async findOwned(m: EntityManager, actor: AuthUser, id: string): Promise<VacationRequestEntity> {
-		const request = await m.getRepository(VacationRequestEntity).findOne({ where: { id }, lock: { mode: "pessimistic_write" } });
+		const request = await m
+			.getRepository(VacationRequestEntity)
+			.findOne({ where: { id }, lock: { mode: "pessimistic_write" } });
 		if (!request || request.userId !== actor.id) throw new NotFoundError("Vacation request");
 		return request;
 	}

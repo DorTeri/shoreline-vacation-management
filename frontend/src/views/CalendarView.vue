@@ -11,7 +11,17 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { BUSY_THRESHOLD, monthRange, weekRange, type CalendarViewMode } from '@/lib/calendar'
-import { addDays, addMonths, formatDayMonth, formatDate, formatMonth, isValidDate, MAX_DATE, MIN_DATE, today } from '@/lib/dates'
+import {
+  addDays,
+  addMonths,
+  formatDayMonth,
+  formatDate,
+  formatMonth,
+  isValidDate,
+  MAX_DATE,
+  MIN_DATE,
+  today,
+} from '@/lib/dates'
 import { queryString } from '@/lib/query'
 import { STATUS_META } from '@/lib/status'
 import { cn } from '@/lib/utils'
@@ -33,7 +43,8 @@ const date = computed<IsoDate>(() => {
 watch(
   () => route.query.date,
   (q) => {
-    if (q !== undefined && queryString(q) !== date.value) void router.replace({ query: { ...route.query, date: undefined } })
+    if (q !== undefined && queryString(q) !== date.value)
+      void router.replace({ query: { ...route.query, date: undefined } })
   },
   { immediate: true },
 )
@@ -41,7 +52,9 @@ const setDate = (d: IsoDate) => void router.replace({ query: { ...route.query, d
 
 const range = computed(() => (view.value === 'month' ? monthRange(date.value) : weekRange(date.value)))
 const title = computed(() =>
-  view.value === 'month' ? formatMonth(date.value) : `${formatDayMonth(range.value.from)} – ${formatDate(range.value.to)}`,
+  view.value === 'month'
+    ? formatMonth(date.value)
+    : `${formatDayMonth(range.value.from)} – ${formatDate(range.value.to)}`,
 )
 
 // The 6-week grid can spill outside the dates the API accepts (January 2000, December 2099).
@@ -58,7 +71,8 @@ const LEGEND_STATUSES = [RequestStatus.APPROVED, RequestStatus.PENDING]
 const selected = ref<CalendarEntry | null>(null)
 const dialogOpen = ref(false)
 
-const stepFrom = (step: number) => (view.value === 'month' ? addMonths(date.value, step) : addDays(date.value, step * 7))
+const stepFrom = (step: number) =>
+  view.value === 'month' ? addMonths(date.value, step) : addDays(date.value, step * 7)
 const canMove = (step: number) => isValidDate(stepFrom(step))
 const move = (step: number) => setDate(stepFrom(step))
 
@@ -88,8 +102,17 @@ function showWeek(d: IsoDate) {
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
-      <Button variant="outline" size="icon-sm" :aria-label="`Previous ${view}`" :disabled="!canMove(-1)" @click="move(-1)"><ChevronLeft /></Button>
-      <Button variant="outline" size="icon-sm" :aria-label="`Next ${view}`" :disabled="!canMove(1)" @click="move(1)"><ChevronRight /></Button>
+      <Button
+        variant="outline"
+        size="icon-sm"
+        :aria-label="`Previous ${view}`"
+        :disabled="!canMove(-1)"
+        @click="move(-1)"
+        ><ChevronLeft
+      /></Button>
+      <Button variant="outline" size="icon-sm" :aria-label="`Next ${view}`" :disabled="!canMove(1)" @click="move(1)"
+        ><ChevronRight
+      /></Button>
       <Button variant="outline" size="sm" @click="setDate(today())">Today</Button>
       <h2 class="ml-2 text-lg font-medium" aria-live="polite">{{ title }}</h2>
       <span v-if="loading" class="text-xs text-muted-foreground">Loading…</span>
@@ -98,12 +121,16 @@ function showWeek(d: IsoDate) {
           <span :class="cn('h-3 w-5 rounded', STATUS_META[s].chip)" />{{ STATUS_META[s].label }}
         </span>
         <span class="flex items-center gap-1.5"><span class="h-3 w-5 rounded ring-2 ring-blue-500/60" />You</span>
-        <span class="flex items-center gap-1.5"><Flame class="size-3.5 text-orange-600" />{{ BUSY_THRESHOLD }}+ people off</span>
+        <span class="flex items-center gap-1.5"
+          ><Flame class="size-3.5 text-orange-600" />{{ BUSY_THRESHOLD }}+ people off</span
+        >
       </div>
     </div>
 
     <ErrorAlert v-if="error" :message="error.message" @retry="reload" />
-    <p v-else-if="data && !entries.length && !loading" class="text-sm text-muted-foreground">Nobody is off this {{ view }}.</p>
+    <p v-else-if="data && !entries.length && !loading" class="text-sm text-muted-foreground">
+      Nobody is off this {{ view }}.
+    </p>
 
     <MonthView v-if="view === 'month'" :date="date" :entries="entries" @select="select" @show-week="showWeek" />
     <WeekView v-else :date="date" :entries="entries" @select="select" />

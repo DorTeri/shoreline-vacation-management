@@ -19,10 +19,20 @@ describe("My features", () => {
 		it("refuses a request that exceeds the yearly allowance (working days only)", async () => {
 			const mon = monday(2);
 			// Mon..next Fri = 10 working days: uses the whole allowance.
-			expect((await call("POST", "/requests", { token: alice.token, body: { startDate: mon, endDate: addDays(mon, 11) } })).status).toBe(201);
+			expect(
+				(
+					await call("POST", "/requests", {
+						token: alice.token,
+						body: { startDate: mon, endDate: addDays(mon, 11) },
+					})
+				).status,
+			).toBe(201);
 
 			const nextMon = addDays(mon, 14);
-			const tooMuch = await call("POST", "/requests", { token: alice.token, body: { startDate: nextMon, endDate: nextMon } });
+			const tooMuch = await call("POST", "/requests", {
+				token: alice.token,
+				body: { startDate: nextMon, endDate: nextMon },
+			});
 			expect(tooMuch.status).toBe(422);
 			expect(tooMuch.body.error).toMatchObject({
 				code: "INSUFFICIENT_BALANCE",
@@ -30,7 +40,10 @@ describe("My features", () => {
 			});
 
 			const weekend = addDays(mon, 19); // Saturday: costs nothing
-			const sat = await call("POST", "/requests", { token: alice.token, body: { startDate: weekend, endDate: addDays(weekend, 1) } });
+			const sat = await call("POST", "/requests", {
+				token: alice.token,
+				body: { startDate: weekend, endDate: addDays(weekend, 1) },
+			});
 			expect(sat.status).toBe(201);
 			expect(sat.body.workingDays).toBe(0);
 		});
@@ -79,7 +92,10 @@ describe("My features", () => {
 				body: { startDate: "2027-12-27", endDate: "2027-12-29" },
 			});
 			expect(moved.status).toBe(422);
-			expect(moved.body.error).toMatchObject({ code: "INSUFFICIENT_BALANCE", details: { year: 2027, requested: 3, remaining: 2 } });
+			expect(moved.body.error).toMatchObject({
+				code: "INSUFFICIENT_BALANCE",
+				details: { year: 2027, requested: 3, remaining: 2 },
+			});
 
 			// The edited request's own days are not counted against itself.
 			const within = await call("PUT", `/requests/${pending.body.id}`, {
@@ -94,23 +110,42 @@ describe("My features", () => {
 	describe("Request history and notifications", () => {
 		it("records every transition and notifies the right people", async () => {
 			const mon = monday(2);
-			const created = await call("POST", "/requests", { token: alice.token, body: { startDate: mon, endDate: mon, reason: "Dentist" } });
+			const created = await call("POST", "/requests", {
+				token: alice.token,
+				body: { startDate: mon, endDate: mon, reason: "Dentist" },
+			});
 			const id = created.body.id;
-			await call("PUT", `/requests/${id}`, { token: alice.token, body: { startDate: addDays(mon, 1), endDate: addDays(mon, 1) } });
+			await call("PUT", `/requests/${id}`, {
+				token: alice.token,
+				body: { startDate: addDays(mon, 1), endDate: addDays(mon, 1) },
+			});
 
 			// Validator was told about the submission and the change.
 			const validatorInbox = await call("GET", "/notifications", { token: validator.token });
 			expect(validatorInbox.body.unreadCount).toBe(2);
-			expect(validatorInbox.body.items.map((n: { type: string }) => n.type)).toEqual(["REQUEST_UPDATED", "REQUEST_SUBMITTED"]);
+			expect(validatorInbox.body.items.map((n: { type: string }) => n.type)).toEqual([
+				"REQUEST_UPDATED",
+				"REQUEST_SUBMITTED",
+			]);
 
 			await call("POST", `/requests/${id}/reject`, { token: validator.token, body: { comment: "Audit week" } });
 
 			const detail = await call("GET", `/requests/${id}`, { token: alice.token });
 			expect(detail.status).toBe(200);
-			expect(detail.body.history.map((h: { action: string }) => h.action)).toEqual(["SUBMITTED", "UPDATED", "REJECTED"]);
+			expect(detail.body.history.map((h: { action: string }) => h.action)).toEqual([
+				"SUBMITTED",
+				"UPDATED",
+				"REJECTED",
+			]);
 			const tue = addDays(mon, 1);
-			expect(detail.body.history[1].comment).toBe(`Dates changed from ${mon} → ${mon} to ${tue} → ${tue}; Reason changed`);
-			expect(detail.body.history[2]).toMatchObject({ comment: "Audit week", actor: { id: validator.user.id }, toStatus: "REJECTED" });
+			expect(detail.body.history[1].comment).toBe(
+				`Dates changed from ${mon} → ${mon} to ${tue} → ${tue}; Reason changed`,
+			);
+			expect(detail.body.history[2]).toMatchObject({
+				comment: "Audit week",
+				actor: { id: validator.user.id },
+				toStatus: "REJECTED",
+			});
 
 			// Alice was told about the decision, with the reason.
 			const inbox = await call("GET", "/notifications", { token: alice.token });
@@ -120,8 +155,12 @@ describe("My features", () => {
 
 			// Mark as read; someone else's notification is not reachable.
 			const notificationId = inbox.body.items[0].id;
-			expect((await call("POST", `/notifications/${notificationId}/read`, { token: validator.token })).status).toBe(404);
-			expect((await call("POST", `/notifications/${notificationId}/read`, { token: alice.token })).status).toBe(200);
+			expect(
+				(await call("POST", `/notifications/${notificationId}/read`, { token: validator.token })).status,
+			).toBe(404);
+			expect((await call("POST", `/notifications/${notificationId}/read`, { token: alice.token })).status).toBe(
+				200,
+			);
 			expect((await call("GET", "/notifications", { token: alice.token })).body.unreadCount).toBe(0);
 
 			await call("POST", "/notifications/read-all", { token: validator.token });

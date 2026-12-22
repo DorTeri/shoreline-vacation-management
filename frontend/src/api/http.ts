@@ -43,7 +43,12 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 /** True for the `{ error: { code, message } }` body every API error uses. */
 export function isApiErrorBody(value: unknown): value is ApiErrorBody {
-  return isRecord(value) && isRecord(value.error) && typeof value.error.code === 'string' && typeof value.error.message === 'string'
+  return (
+    isRecord(value) &&
+    isRecord(value.error) &&
+    typeof value.error.code === 'string' &&
+    typeof value.error.message === 'string'
+  )
 }
 
 /**

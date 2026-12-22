@@ -35,7 +35,9 @@ export class HardenSchema1766500000000 implements MigrationInterface {
 
 	public async down(q: QueryRunner): Promise<void> {
 		await q.query(`DROP INDEX idx_vacation_requests_dates`);
-		await q.query(`CREATE INDEX idx_vacation_requests_range ON vacation_requests USING gist (daterange(start_date, end_date, '[]'))`);
+		await q.query(
+			`CREATE INDEX idx_vacation_requests_range ON vacation_requests USING gist (daterange(start_date, end_date, '[]'))`,
+		);
 		await q.query(`DROP INDEX uq_users_email_lower`);
 		await q.query(`ALTER TABLE users ADD CONSTRAINT users_email_key UNIQUE (email)`);
 		await q.query(`ALTER TABLE notifications DROP CONSTRAINT chk_notification_type`);

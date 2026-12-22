@@ -1,5 +1,11 @@
 import { isValidDate, MAX_DATE, MIN_DATE } from '@/lib/dates'
-import { COMMENT_MAX_LENGTH, REASON_MAX_LENGTH, type IsoDate, type ReviewDecision, type VacationRequestInput } from '@/types/api'
+import {
+  COMMENT_MAX_LENGTH,
+  REASON_MAX_LENGTH,
+  type IsoDate,
+  type ReviewDecision,
+  type VacationRequestInput,
+} from '@/types/api'
 
 export type RequestFormErrors = Partial<Record<keyof VacationRequestInput, string>>
 
@@ -7,7 +13,10 @@ export type RequestFormErrors = Partial<Record<keyof VacationRequestInput, strin
  * Same rules as the server, checked in the browser for a fast answer. The server stays the authority.
  * `today` is passed in so the rule is easy to test and never goes stale in an open form.
  */
-export function validateRequestForm(form: { startDate: string; endDate: string; reason: string }, today: IsoDate): RequestFormErrors {
+export function validateRequestForm(
+  form: { startDate: string; endDate: string; reason: string },
+  today: IsoDate,
+): RequestFormErrors {
   const errors: RequestFormErrors = {}
   const outOfRange = `Pick a date between ${MIN_DATE} and ${MAX_DATE}.`
 
@@ -17,7 +26,8 @@ export function validateRequestForm(form: { startDate: string; endDate: string; 
 
   if (!form.endDate) errors.endDate = 'End date is required.'
   else if (!isValidDate(form.endDate)) errors.endDate = outOfRange
-  else if (form.startDate && form.endDate < form.startDate) errors.endDate = 'The end date must be on or after the start date.'
+  else if (form.startDate && form.endDate < form.startDate)
+    errors.endDate = 'The end date must be on or after the start date.'
 
   if (form.reason.trim().length > REASON_MAX_LENGTH) errors.reason = `At most ${REASON_MAX_LENGTH} characters.`
   return errors

@@ -26,7 +26,9 @@ export function createDispatcher(options: { yamlPath: string }) {
 	return async function dispatch(rawEvent: LambdaEvent): Promise<APIGatewayProxyStructuredResultV2> {
 		try {
 			// First call: hand the framework our root.yaml path explicitly (its own lookup relies on process.argv).
-			const event: AppEvent = routesLoaded ? buildCommonEvent(rawEvent) : buildCommonEvent(rawEvent, options.yamlPath);
+			const event: AppEvent = routesLoaded
+				? buildCommonEvent(rawEvent)
+				: buildCommonEvent(rawEvent, options.yamlPath);
 			routesLoaded = true;
 
 			const route = getRouteConfig(event);
@@ -38,7 +40,9 @@ export function createDispatcher(options: { yamlPath: string }) {
 			// The framework registry stores plain functions; root.yaml + codegen guarantee these signatures.
 			const handler = resolveHandlerRef(route.handler) as RouteHandler | undefined;
 			if (!handler) throw new Error(`Handler "${route.handler}" is not registered (run npm run codegen).`);
-			const parser = route.inputParser ? (resolveHandlerRef(route.inputParser) as InputParser<unknown> | undefined) : undefined;
+			const parser = route.inputParser
+				? (resolveHandlerRef(route.inputParser) as InputParser<unknown> | undefined)
+				: undefined;
 			if (route.inputParser && !parser) throw new Error(`Input parser "${route.inputParser}" is not registered.`);
 
 			const input = parser ? await parser(event) : {};

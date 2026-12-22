@@ -23,6 +23,8 @@ export class NotificationService {
 	}
 
 	async markAllRead(actor: AuthUser): Promise<void> {
-		await this.ds.getRepository(NotificationEntity).update({ userId: actor.id, readAt: IsNull() }, { readAt: new Date() });
+		await this.ds
+			.getRepository(NotificationEntity)
+			.update({ userId: actor.id, readAt: IsNull() }, { readAt: new Date() });
 	}
 }

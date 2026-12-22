@@ -74,7 +74,12 @@ describe('auth store', () => {
 
     await auth.restore()
     expect(auth.isAuthenticated).toBe(true)
-    expect(auth.user).toEqual({ id: 'u-1', email: 'claire@example.com', fullName: 'Claire Validator', role: Role.VALIDATOR })
+    expect(auth.user).toEqual({
+      id: 'u-1',
+      email: 'claire@example.com',
+      fullName: 'Claire Validator',
+      role: Role.VALIDATOR,
+    })
     expect(localStorage.getItem(TOKEN_KEY)).not.toBeNull()
   })
 

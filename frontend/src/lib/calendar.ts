@@ -16,7 +16,9 @@ export interface CalendarDay {
 export function entriesOn(date: IsoDate, entries: CalendarEntry[]): CalendarEntry[] {
   return entries
     .filter((e) => e.startDate <= date && date <= e.endDate)
-    .sort((a, b) => (a.status === b.status ? a.userName.localeCompare(b.userName) : a.status === RequestStatus.APPROVED ? -1 : 1))
+    .sort((a, b) =>
+      a.status === b.status ? a.userName.localeCompare(b.userName) : a.status === RequestStatus.APPROVED ? -1 : 1,
+    )
 }
 
 function makeDay(date: IsoDate, entries: CalendarEntry[], today: IsoDate, month?: string): CalendarDay {
@@ -42,7 +44,11 @@ export function weekRange(anyDay: IsoDate): { from: IsoDate; to: IsoDate } {
 }
 
 /** 6 rows x 7 days for the month containing `anyDayInMonth`. */
-export function buildMonthGrid(anyDayInMonth: IsoDate, entries: CalendarEntry[], today: IsoDate = todayFn()): CalendarDay[][] {
+export function buildMonthGrid(
+  anyDayInMonth: IsoDate,
+  entries: CalendarEntry[],
+  today: IsoDate = todayFn(),
+): CalendarDay[][] {
   const { from } = monthRange(anyDayInMonth)
   const month = anyDayInMonth.slice(0, 7)
   return Array.from({ length: 6 }, (_, week) =>

@@ -44,7 +44,9 @@ async function open(notification: AppNotification) {
     <DropdownMenuContent align="end" class="w-80">
       <DropdownMenuLabel>Notifications</DropdownMenuLabel>
       <DropdownMenuSeparator />
-      <p v-if="!store.items.length" class="px-2 py-6 text-center text-sm text-muted-foreground">You're all caught up.</p>
+      <p v-if="!store.items.length" class="px-2 py-6 text-center text-sm text-muted-foreground">
+        You're all caught up.
+      </p>
       <DropdownMenuItem
         v-for="n in store.items"
         :key="n.id"

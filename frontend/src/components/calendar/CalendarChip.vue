@@ -10,7 +10,13 @@ defineEmits<{ select: [CalendarEntry] }>()
 <template>
   <button
     type="button"
-    :class="cn('flex w-full items-center gap-1 truncate rounded px-1.5 py-0.5 text-left text-xs font-medium transition-colors', STATUS_META[entry.status].chip, entry.isMine && 'ring-2 ring-blue-500/60')"
+    :class="
+      cn(
+        'flex w-full items-center gap-1 truncate rounded px-1.5 py-0.5 text-left text-xs font-medium transition-colors',
+        STATUS_META[entry.status].chip,
+        entry.isMine && 'ring-2 ring-blue-500/60',
+      )
+    "
     :title="`${entry.userName} · ${STATUS_META[entry.status].label}`"
     @click.stop="$emit('select', entry)"
   >

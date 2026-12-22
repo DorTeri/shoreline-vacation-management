@@ -36,15 +36,35 @@ export async function seed(ds: DataSource): Promise<void> {
 		const users = {} as Record<Key, UserEntity>;
 		for (const u of USERS) {
 			users[u.key] = await m.getRepository(UserEntity).save(
-				m.getRepository(UserEntity).create({ email: u.email, fullName: u.fullName, role: u.role, passwordHash, annualAllowance: DEFAULT_ANNUAL_ALLOWANCE }),
+				m.getRepository(UserEntity).create({
+					email: u.email,
+					fullName: u.fullName,
+					role: u.role,
+					passwordHash,
+					annualAllowance: DEFAULT_ANNUAL_ALLOWANCE,
+				}),
 			);
 		}
 
-		const requests: Array<{ who: Key; start: number; end: number; status: RequestStatus; reason?: string; comment?: string }> = [
+		const requests: Array<{
+			who: Key;
+			start: number;
+			end: number;
+			status: RequestStatus;
+			reason?: string;
+			comment?: string;
+		}> = [
 			{ who: "alice", start: 3, end: 7, status: RequestStatus.APPROVED, reason: "Family trip" },
 			{ who: "alice", start: 24, end: 26, status: RequestStatus.PENDING, reason: "Long weekend" },
 			{ who: "bob", start: 5, end: 6, status: RequestStatus.PENDING, reason: "Moving house" },
-			{ who: "bob", start: 10, end: 14, status: RequestStatus.REJECTED, reason: "Ski week", comment: "Release week: please pick other dates." },
+			{
+				who: "bob",
+				start: 10,
+				end: 14,
+				status: RequestStatus.REJECTED,
+				reason: "Ski week",
+				comment: "Release week: please pick other dates.",
+			},
 			{ who: "carla", start: -12, end: -10, status: RequestStatus.APPROVED, reason: "Wedding" },
 			{ who: "carla", start: 14, end: 18, status: RequestStatus.APPROVED },
 			{ who: "carla", start: 6, end: 6, status: RequestStatus.PENDING, reason: "Doctor appointment" },
@@ -77,7 +97,11 @@ export async function seed(ds: DataSource): Promise<void> {
 				comment: saved.reason,
 			});
 			if (r.status !== RequestStatus.PENDING) {
-				const action = { APPROVED: HistoryAction.APPROVED, REJECTED: HistoryAction.REJECTED, CANCELLED: HistoryAction.CANCELLED }[r.status];
+				const action = {
+					APPROVED: HistoryAction.APPROVED,
+					REJECTED: HistoryAction.REJECTED,
+					CANCELLED: HistoryAction.CANCELLED,
+				}[r.status];
 				await history.insert({
 					requestId: saved.id,
 					actorId: reviewed ? users.claire.id : users[r.who].id,

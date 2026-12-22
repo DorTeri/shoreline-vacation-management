@@ -44,7 +44,9 @@ export class InitialSchema1766400000000 implements MigrationInterface {
 			)`);
 		await q.query(`CREATE INDEX idx_vacation_requests_status ON vacation_requests (status)`);
 		await q.query(`CREATE INDEX idx_vacation_requests_user ON vacation_requests (user_id)`);
-		await q.query(`CREATE INDEX idx_vacation_requests_range ON vacation_requests USING gist (daterange(start_date, end_date, '[]'))`);
+		await q.query(
+			`CREATE INDEX idx_vacation_requests_range ON vacation_requests USING gist (daterange(start_date, end_date, '[]'))`,
+		);
 
 		await q.query(`
 			CREATE TABLE request_history (

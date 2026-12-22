@@ -20,7 +20,11 @@ const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ changed: [VacationRequest] }>()
 
 const auth = useAuthStore()
-const { data: detail, error, reload } = useAsyncData(() => (props.requestId ? requestsApi.get(props.requestId) : Promise.resolve(null)))
+const {
+  data: detail,
+  error,
+  reload,
+} = useAsyncData(() => (props.requestId ? requestsApi.get(props.requestId) : Promise.resolve(null)))
 
 const ACTION_LABEL: Record<HistoryAction, string> = {
   SUBMITTED: 'Submitted',
@@ -54,7 +58,9 @@ async function onReviewed(updated: VacationRequest) {
     <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-lg">
       <DialogHeader>
         <DialogTitle>Vacation request</DialogTitle>
-        <DialogDescription>{{ detail ? `${detail.user?.fullName} · ${detail.user?.email}` : 'Loading…' }}</DialogDescription>
+        <DialogDescription>{{
+          detail ? `${detail.user?.fullName} · ${detail.user?.email}` : 'Loading…'
+        }}</DialogDescription>
       </DialogHeader>
 
       <ErrorAlert v-if="error" :message="error.message" @retry="reload" />
@@ -62,11 +68,26 @@ async function onReviewed(updated: VacationRequest) {
 
       <div v-else class="grid gap-4">
         <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-          <div><dt class="text-muted-foreground">From</dt><dd class="font-medium">{{ formatLongDate(detail.startDate) }}</dd></div>
-          <div><dt class="text-muted-foreground">To</dt><dd class="font-medium">{{ formatLongDate(detail.endDate) }}</dd></div>
-          <div><dt class="text-muted-foreground">Duration</dt><dd class="font-medium">{{ detail.workingDays }} working · {{ detail.days }} calendar day(s)</dd></div>
-          <div><dt class="text-muted-foreground">Status</dt><dd><StatusBadge :status="detail.status" /></dd></div>
-          <div v-if="detail.reason" class="col-span-2"><dt class="text-muted-foreground">Reason</dt><dd>{{ detail.reason }}</dd></div>
+          <div>
+            <dt class="text-muted-foreground">From</dt>
+            <dd class="font-medium">{{ formatLongDate(detail.startDate) }}</dd>
+          </div>
+          <div>
+            <dt class="text-muted-foreground">To</dt>
+            <dd class="font-medium">{{ formatLongDate(detail.endDate) }}</dd>
+          </div>
+          <div>
+            <dt class="text-muted-foreground">Duration</dt>
+            <dd class="font-medium">{{ detail.workingDays }} working · {{ detail.days }} calendar day(s)</dd>
+          </div>
+          <div>
+            <dt class="text-muted-foreground">Status</dt>
+            <dd><StatusBadge :status="detail.status" /></dd>
+          </div>
+          <div v-if="detail.reason" class="col-span-2">
+            <dt class="text-muted-foreground">Reason</dt>
+            <dd>{{ detail.reason }}</dd>
+          </div>
           <div v-if="detail.reviewComment" class="col-span-2">
             <dt class="text-muted-foreground">Comment from {{ detail.reviewer?.fullName }}</dt>
             <dd class="italic">“{{ detail.reviewComment }}”</dd>
@@ -74,14 +95,28 @@ async function onReviewed(updated: VacationRequest) {
         </dl>
 
         <ConflictList v-if="auth.isValidator" :request-id="detail.id" />
-        <ReviewActions v-if="canReview" :request-id="detail.id" :employee="detail.user?.fullName" @reviewed="onReviewed" />
+        <ReviewActions
+          v-if="canReview"
+          :request-id="detail.id"
+          :employee="detail.user?.fullName"
+          @reviewed="onReviewed"
+        />
 
         <section>
           <h3 class="mb-2 text-sm font-medium">History</h3>
           <ol class="relative ml-2 border-l pl-4">
             <li v-for="h in detail.history" :key="h.id" class="relative pb-3 last:pb-0">
-              <span :class="cn('absolute -left-[21px] top-1.5 size-2.5 rounded-full ring-4 ring-background', STATUS_META[h.toStatus].dot)" />
-              <p class="text-sm"><strong>{{ ACTION_LABEL[h.action] }}</strong> by {{ h.actor?.fullName ?? 'someone' }}</p>
+              <span
+                :class="
+                  cn(
+                    'absolute -left-[21px] top-1.5 size-2.5 rounded-full ring-4 ring-background',
+                    STATUS_META[h.toStatus].dot,
+                  )
+                "
+              />
+              <p class="text-sm">
+                <strong>{{ ACTION_LABEL[h.action] }}</strong> by {{ h.actor?.fullName ?? 'someone' }}
+              </p>
               <p class="text-xs text-muted-foreground">{{ formatDateTime(h.createdAt) }}</p>
               <p v-if="h.comment" class="mt-0.5 text-sm text-muted-foreground">{{ h.comment }}</p>
             </li>

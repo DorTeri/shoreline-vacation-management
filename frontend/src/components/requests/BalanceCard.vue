@@ -24,7 +24,10 @@ const pendingPct = computed(() => pct(props.balance?.pendingDays ?? 0))
             v-for="y in years"
             :key="y"
             type="button"
-            :class="['rounded px-2 py-0.5', y === year ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground']"
+            :class="[
+              'rounded px-2 py-0.5',
+              y === year ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground',
+            ]"
             :aria-pressed="y === year"
             @click="year = y"
           >
@@ -45,13 +48,21 @@ const pendingPct = computed(() => pct(props.balance?.pendingDays ?? 0))
       <Button size="xs" variant="outline" class="mt-2" @click="$emit('retry')">Retry</Button>
     </CardContent>
     <CardContent v-else-if="balance" class="space-y-2">
-      <div class="flex h-2 overflow-hidden rounded-full bg-muted" role="img" :aria-label="`${balance.approvedDays} approved, ${balance.pendingDays} pending`">
+      <div
+        class="flex h-2 overflow-hidden rounded-full bg-muted"
+        role="img"
+        :aria-label="`${balance.approvedDays} approved, ${balance.pendingDays} pending`"
+      >
         <div class="bg-emerald-600" :style="{ width: `${approvedPct}%` }" />
         <div class="bg-amber-400" :style="{ width: `${pendingPct}%` }" />
       </div>
       <div class="flex gap-4 text-xs text-muted-foreground">
-        <span class="flex items-center gap-1.5"><span class="size-2 rounded-full bg-emerald-600" />{{ balance.approvedDays }} approved</span>
-        <span class="flex items-center gap-1.5"><span class="size-2 rounded-full bg-amber-400" />{{ balance.pendingDays }} pending</span>
+        <span class="flex items-center gap-1.5"
+          ><span class="size-2 rounded-full bg-emerald-600" />{{ balance.approvedDays }} approved</span
+        >
+        <span class="flex items-center gap-1.5"
+          ><span class="size-2 rounded-full bg-amber-400" />{{ balance.pendingDays }} pending</span
+        >
       </div>
     </CardContent>
   </Card>

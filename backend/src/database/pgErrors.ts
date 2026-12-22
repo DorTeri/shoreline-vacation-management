@@ -19,9 +19,15 @@ export function translateDatabaseError(error: unknown): DomainError | undefined 
 		case RuleConstraint.NO_OVERLAP:
 			return new ConflictError(ErrorCode.OVERLAPPING_REQUEST, "These dates overlap another of your requests.");
 		case RuleConstraint.VALID_DATES:
-			return new BusinessRuleError(ErrorCode.END_BEFORE_START, "The end date must be on or after the start date.");
+			return new BusinessRuleError(
+				ErrorCode.END_BEFORE_START,
+				"The end date must be on or after the start date.",
+			);
 		case RuleConstraint.REJECTION_COMMENT:
-			return new BusinessRuleError(ErrorCode.REJECTION_COMMENT_REQUIRED, "A comment is required to reject a request.");
+			return new BusinessRuleError(
+				ErrorCode.REJECTION_COMMENT_REQUIRED,
+				"A comment is required to reject a request.",
+			);
 		default:
 			return undefined;
 	}

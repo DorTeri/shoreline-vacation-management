@@ -106,13 +106,23 @@ describe("Feature: leave balance", () => {
 	});
 	it("weekend days are free", () => {
 		expect(() =>
-			assertWithinBalance({ allowance: 0, startDate: "2027-01-16", endDate: "2027-01-17", usedByYear: new Map() }),
+			assertWithinBalance({
+				allowance: 0,
+				startDate: "2027-01-16",
+				endDate: "2027-01-17",
+				usedByYear: new Map(),
+			}),
 		).not.toThrow();
 	});
 	it("checks each year separately for a range crossing New Year", () => {
 		// 5 days in 2027 (fits), 5 days in 2028 where 8 of 10 are already used (does not fit)
 		const error = caught(() =>
-			assertWithinBalance({ allowance: 10, startDate: "2027-12-27", endDate: "2028-01-07", usedByYear: new Map([[2028, 8]]) }),
+			assertWithinBalance({
+				allowance: 10,
+				startDate: "2027-12-27",
+				endDate: "2028-01-07",
+				usedByYear: new Map([[2028, 8]]),
+			}),
 		);
 		expect(error.details).toMatchObject({ year: 2028, remaining: 2 });
 	});

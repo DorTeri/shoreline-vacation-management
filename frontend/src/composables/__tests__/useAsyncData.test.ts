@@ -33,7 +33,10 @@ describe('useAsyncData', () => {
   it('ignores a slow older response that arrives after a newer one', async () => {
     const first = deferred<string>()
     const second = deferred<string>()
-    const fetcher = vi.fn<() => Promise<string>>().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    const fetcher = vi
+      .fn<() => Promise<string>>()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise)
     const { data, loading, reload } = useAsyncData(fetcher)
 
     const call1 = reload() // e.g. January

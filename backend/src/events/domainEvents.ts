@@ -23,7 +23,10 @@ interface EventBase {
  */
 export type VacationEvent =
 	| (EventBase & { type: typeof VacationEventType.SUBMITTED })
-	| (EventBase & { type: typeof VacationEventType.UPDATED; previous: { startDate: IsoDate; endDate: IsoDate; reason: string | null } })
+	| (EventBase & {
+			type: typeof VacationEventType.UPDATED;
+			previous: { startDate: IsoDate; endDate: IsoDate; reason: string | null };
+	  })
 	| (EventBase & { type: typeof VacationEventType.CANCELLED })
 	| (EventBase & { type: typeof VacationEventType.APPROVED; comment: string | null })
 	| (EventBase & { type: typeof VacationEventType.REJECTED; comment: string });

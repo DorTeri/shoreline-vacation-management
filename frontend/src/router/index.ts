@@ -14,7 +14,12 @@ declare module 'vue-router' {
 }
 
 export const routes: RouteRecordRaw[] = [
-  { path: '/login', name: RouteName.LOGIN, component: () => import('@/views/LoginView.vue'), meta: { public: true, title: 'Sign in' } },
+  {
+    path: '/login',
+    name: RouteName.LOGIN,
+    component: () => import('@/views/LoginView.vue'),
+    meta: { public: true, title: 'Sign in' },
+  },
   {
     path: '/',
     component: () => import('@/layouts/AppLayout.vue'),
@@ -32,8 +37,18 @@ export const routes: RouteRecordRaw[] = [
         component: () => import('@/views/ReviewView.vue'),
         meta: { roles: [Role.VALIDATOR], title: 'Review requests' },
       },
-      { path: 'calendar', name: RouteName.CALENDAR, component: () => import('@/views/CalendarView.vue'), meta: { title: 'Team calendar' } },
-      { path: ':pathMatch(.*)*', name: RouteName.NOT_FOUND, component: () => import('@/views/NotFoundView.vue'), meta: { title: 'Not found' } },
+      {
+        path: 'calendar',
+        name: RouteName.CALENDAR,
+        component: () => import('@/views/CalendarView.vue'),
+        meta: { title: 'Team calendar' },
+      },
+      {
+        path: ':pathMatch(.*)*',
+        name: RouteName.NOT_FOUND,
+        component: () => import('@/views/NotFoundView.vue'),
+        meta: { title: 'Not found' },
+      },
     ],
   },
 ]

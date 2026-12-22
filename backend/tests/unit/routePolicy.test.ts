@@ -11,7 +11,10 @@ describe("route policies (x-auth in root.yaml)", () => {
 		expect(parsePolicy("public", "x")).toEqual({ public: true });
 		expect(parsePolicy("authenticated", "x")).toEqual({ public: false, roles: "any" });
 		expect(parsePolicy("VALIDATOR", "x")).toEqual({ public: false, roles: ["VALIDATOR"] });
-		expect(parsePolicy(["REQUESTER", "VALIDATOR"], "x")).toEqual({ public: false, roles: ["REQUESTER", "VALIDATOR"] });
+		expect(parsePolicy(["REQUESTER", "VALIDATOR"], "x")).toEqual({
+			public: false,
+			roles: ["REQUESTER", "VALIDATOR"],
+		});
 	});
 
 	it("fails fast on an unknown role", () => {
@@ -25,7 +28,9 @@ describe("route policies (x-auth in root.yaml)", () => {
 	});
 
 	it("every route in root.yaml declares x-auth explicitly, and only health and login are public", () => {
-		const spec = yaml.load(fs.readFileSync(ROOT_YAML, "utf8")) as { paths: Record<string, Record<string, Record<string, unknown>>> };
+		const spec = yaml.load(fs.readFileSync(ROOT_YAML, "utf8")) as {
+			paths: Record<string, Record<string, Record<string, unknown>>>;
+		};
 		const publicRoutes: string[] = [];
 		for (const [route, methods] of Object.entries(spec.paths)) {
 			for (const [method, op] of Object.entries(methods)) {
@@ -34,6 +39,9 @@ describe("route policies (x-auth in root.yaml)", () => {
 			}
 		}
 		expect(publicRoutes).toEqual(["GET /health", "POST /auth/login"]);
-		expect(loadRoutePolicies(ROOT_YAML).get("POST /requests/:id/approve")).toEqual({ public: false, roles: ["VALIDATOR"] });
+		expect(loadRoutePolicies(ROOT_YAML).get("POST /requests/:id/approve")).toEqual({
+			public: false,
+			roles: ["VALIDATOR"],
+		});
 	});
 });

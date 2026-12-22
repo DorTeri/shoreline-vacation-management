@@ -6,7 +6,8 @@ import ReviewActions from '../ReviewActions.vue'
 vi.mock('@/api', () => ({ requestsApi: { approve: vi.fn(), reject: vi.fn() } }))
 vi.mock('vue-sonner', () => ({ toast: { success: vi.fn() } }))
 
-const button = (wrapper: ReturnType<typeof mount>, label: string) => wrapper.findAll('button').find((b) => b.text().includes(label))!
+const button = (wrapper: ReturnType<typeof mount>, label: string) =>
+  wrapper.findAll('button').find((b) => b.text().includes(label))!
 
 describe('ReviewActions', () => {
   beforeEach(() => {

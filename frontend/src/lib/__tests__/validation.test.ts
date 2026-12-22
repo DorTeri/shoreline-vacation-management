@@ -33,7 +33,9 @@ describe('request form validation', () => {
 
   it('limits the reason length', () => {
     expect(validateRequestForm(form('2027-04-01', '2027-04-01', 'x'.repeat(REASON_MAX_LENGTH)), TODAY)).toEqual({})
-    expect(validateRequestForm(form('2027-04-01', '2027-04-01', 'x'.repeat(REASON_MAX_LENGTH + 1)), TODAY).reason).toBeDefined()
+    expect(
+      validateRequestForm(form('2027-04-01', '2027-04-01', 'x'.repeat(REASON_MAX_LENGTH + 1)), TODAY).reason,
+    ).toBeDefined()
   })
 })
 

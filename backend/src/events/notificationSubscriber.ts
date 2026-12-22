@@ -11,7 +11,9 @@ export function registerNotificationSubscriber(bus: EventBus): void {
 	const truncate = (message: string) => message.slice(0, MAX_TEXT_LENGTH.notificationMessage);
 
 	const notifyValidators = async (m: EntityManager, type: NotificationType, message: string, requestId: string) => {
-		const validators = await m.getRepository(UserEntity).find({ where: { role: Role.VALIDATOR }, select: { id: true } });
+		const validators = await m
+			.getRepository(UserEntity)
+			.find({ where: { role: Role.VALIDATOR }, select: { id: true } });
 		if (validators.length === 0) return;
 		await m
 			.getRepository(NotificationEntity)

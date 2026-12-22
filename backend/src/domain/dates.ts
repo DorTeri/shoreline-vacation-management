@@ -88,7 +88,9 @@ function minDate(a: IsoDate, b: IsoDate): IsoDate {
 /** Today's calendar date in a given IANA time zone. */
 export function todayIn(timeZone: string, now: Date = new Date()): IsoDate {
 	// en-CA formats as YYYY-MM-DD.
-	return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+	return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(
+		now,
+	);
 }
 
 export interface Clock {

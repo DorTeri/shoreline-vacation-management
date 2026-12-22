@@ -16,7 +16,9 @@ describe("Input validation", () => {
 			body: { startDate: "2030-01-01", endDate: "9999-12-31" },
 		});
 		expect(res.status).toBe(400);
-		expect(res.body.error.details.fields).toEqual([{ field: "endDate", message: "Must be between 2000 and 2099." }]);
+		expect(res.body.error.details.fields).toEqual([
+			{ field: "endDate", message: "Must be between 2000 and 2099." },
+		]);
 	});
 
 	it("refuses unknown body fields instead of ignoring them", async () => {
@@ -30,7 +32,10 @@ describe("Input validation", () => {
 	});
 
 	it("reports a malformed date once, without the range message", async () => {
-		const res = await call("GET", "/calendar", { token: alice.token, query: { from: "2027-02-30", to: "2027-03-01" } });
+		const res = await call("GET", "/calendar", {
+			token: alice.token,
+			query: { from: "2027-02-30", to: "2027-03-01" },
+		});
 		expect(res.status).toBe(400);
 		expect(res.body.error.details.fields).toEqual([
 			{ field: "from", message: "Must be a valid date in YYYY-MM-DD format." },

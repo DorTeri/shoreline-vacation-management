@@ -5,7 +5,8 @@ import { readQuery, requireAuth } from "../http/requestParsing";
 import { InputParser, RouteHandler } from "../http/types";
 
 // GET /calendar?from=YYYY-MM-DD&to=YYYY-MM-DD
-export const parseCalendarQuery: InputParser<CalendarQuery> = (event) => validate(calendarQuerySchema, readQuery(event));
+export const parseCalendarQuery: InputParser<CalendarQuery> = (event) =>
+	validate(calendarQuerySchema, readQuery(event));
 
 export const getCalendar: RouteHandler<CalendarQuery> = async ({ from, to }, event): Promise<CalendarResponseDto> => {
 	const { calendar } = await getContainer();

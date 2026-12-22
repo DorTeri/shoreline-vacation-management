@@ -36,7 +36,10 @@ watch(
     <p v-else-if="conflicts.length === 0" class="text-muted-foreground">Nobody else is off during these dates.</p>
     <ul v-else class="space-y-1.5">
       <li v-for="c in conflicts" :key="c.id" class="flex items-center justify-between gap-2">
-        <span><strong>{{ c.user?.fullName }}</strong> <span class="text-muted-foreground">· {{ formatRange(c.startDate, c.endDate) }}</span></span>
+        <span
+          ><strong>{{ c.user?.fullName }}</strong>
+          <span class="text-muted-foreground">· {{ formatRange(c.startDate, c.endDate) }}</span></span
+        >
         <StatusBadge :status="c.status" />
       </li>
     </ul>

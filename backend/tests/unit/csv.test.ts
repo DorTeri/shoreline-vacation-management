@@ -9,14 +9,14 @@ describe("CSV export", () => {
 	});
 
 	it("neutralises spreadsheet formulas (CSV injection)", () => {
-		expect(csvCell("=HYPERLINK(\"http://evil\")")).toBe('"\'=HYPERLINK(""http://evil"")"');
-		expect(csvCell("+1")).toBe("\"'+1\"");
-		expect(csvCell("@SUM(A1)")).toBe("\"'@SUM(A1)\"");
+		expect(csvCell('=HYPERLINK("http://evil")')).toBe('"\'=HYPERLINK(""http://evil"")"');
+		expect(csvCell("+1")).toBe('"\'+1"');
+		expect(csvCell("@SUM(A1)")).toBe('"\'@SUM(A1)"');
 	});
 
 	it("writes a header row even when empty", () => {
 		const csv = toRequestsCsv([]);
-		expect(csv.startsWith("\uFEFF\"Employee\"")).toBe(true);
+		expect(csv.startsWith('\uFEFF"Employee"')).toBe(true);
 		expect(csv.trim().split("\r\n")).toHaveLength(1);
 	});
 });

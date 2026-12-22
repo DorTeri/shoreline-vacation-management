@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { buildMonthGrid, buildWeekGrid, entriesOn, isBusy, monthRange, weekRange } from '../calendar'
 import { RequestStatus, type CalendarEntry } from '@/types/api'
 
-const entry = (id: string, startDate: string, endDate: string, status: CalendarEntry['status'] = RequestStatus.APPROVED, userName = id): CalendarEntry => ({
+const entry = (
+  id: string,
+  startDate: string,
+  endDate: string,
+  status: CalendarEntry['status'] = RequestStatus.APPROVED,
+  userName = id,
+): CalendarEntry => ({
   id,
   userId: id,
   userName,
@@ -49,7 +55,11 @@ describe('calendar grid', () => {
   })
 
   it('flags busy working days only', () => {
-    const three = [entry('a', '2027-01-15', '2027-01-16'), entry('b', '2027-01-15', '2027-01-16'), entry('c', '2027-01-15', '2027-01-16')]
+    const three = [
+      entry('a', '2027-01-15', '2027-01-16'),
+      entry('b', '2027-01-15', '2027-01-16'),
+      entry('c', '2027-01-15', '2027-01-16'),
+    ]
     const days = buildWeekGrid('2027-01-15', three, '2027-01-01')
     expect(isBusy(days.find((d) => d.date === '2027-01-15')!)).toBe(true) // Friday
     expect(isBusy(days.find((d) => d.date === '2027-01-16')!)).toBe(false) // Saturday

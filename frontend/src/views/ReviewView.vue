@@ -54,9 +54,12 @@ const filters = computed<RequestFilters>(() => ({
   userId: userId.value === ALL ? undefined : userId.value,
 }))
 
-const { data: result, loading, error, reload } = useAsyncData(() =>
-  requestsApi.list({ ...filters.value, page: page.value, pageSize: PAGE_SIZE }),
-)
+const {
+  data: result,
+  loading,
+  error,
+  reload,
+} = useAsyncData(() => requestsApi.list({ ...filters.value, page: page.value, pageSize: PAGE_SIZE }))
 // Sources are plain values, so other query changes (such as ?open=) do not reload the list.
 watch([status, userId, page], reload, { immediate: true })
 
@@ -102,7 +105,9 @@ async function exportCsv() {
         <h1 class="text-2xl font-semibold tracking-tight">Review requests</h1>
         <p class="text-sm text-muted-foreground">Approve or reject the team's vacation requests.</p>
       </div>
-      <Button variant="outline" :disabled="exporting" @click="exportCsv"><Download /> {{ exporting ? 'Exporting…' : 'Export CSV' }}</Button>
+      <Button variant="outline" :disabled="exporting" @click="exportCsv"
+        ><Download /> {{ exporting ? 'Exporting…' : 'Export CSV' }}</Button
+      >
     </div>
 
     <Card class="gap-0 p-0">
@@ -126,18 +131,27 @@ async function exportCsv() {
 
       <div v-if="error" class="p-4"><ErrorAlert :message="error.message" @retry="reload" /></div>
       <div v-else-if="!result" class="space-y-3 p-4"><Skeleton v-for="i in 5" :key="i" class="h-6 w-full" /></div>
-      <p v-else-if="result.items.length === 0" class="py-10 text-center text-sm text-muted-foreground">No requests match these filters.</p>
+      <p v-else-if="result.items.length === 0" class="py-10 text-center text-sm text-muted-foreground">
+        No requests match these filters.
+      </p>
       <div v-else :class="loading ? 'opacity-60' : ''">
         <!-- Phones: one card per request; Review opens the dialog with Approve / Reject. -->
         <ul class="divide-y md:hidden">
           <li v-for="r in result.items" :key="r.id" class="flex items-start justify-between gap-3 p-4">
             <div class="min-w-0 space-y-1 text-sm">
               <p class="font-medium">{{ r.user?.fullName }}</p>
-              <p>{{ formatRange(r.startDate, r.endDate) }} <span class="text-muted-foreground">· {{ r.workingDays }} working day(s)</span></p>
+              <p>
+                {{ formatRange(r.startDate, r.endDate) }}
+                <span class="text-muted-foreground">· {{ r.workingDays }} working day(s)</span>
+              </p>
               <p v-if="r.reason" class="truncate text-muted-foreground">{{ r.reason }}</p>
               <StatusBadge :status="r.status" />
             </div>
-            <Button size="sm" :variant="r.status === RequestStatus.PENDING ? 'default' : 'outline'" @click="openDetail(r.id)">
+            <Button
+              size="sm"
+              :variant="r.status === RequestStatus.PENDING ? 'default' : 'outline'"
+              @click="openDetail(r.id)"
+            >
               {{ r.status === RequestStatus.PENDING ? 'Review' : 'View' }}
             </Button>
           </li>
@@ -167,7 +181,11 @@ async function exportCsv() {
               <TableCell><StatusBadge :status="r.status" /></TableCell>
               <TableCell class="text-muted-foreground">{{ formatTimestampDate(r.createdAt) }}</TableCell>
               <TableCell class="pr-4 text-right">
-                <Button size="sm" :variant="r.status === RequestStatus.PENDING ? 'default' : 'ghost'" @click.stop="openDetail(r.id)">
+                <Button
+                  size="sm"
+                  :variant="r.status === RequestStatus.PENDING ? 'default' : 'ghost'"
+                  @click.stop="openDetail(r.id)"
+                >
                   {{ r.status === RequestStatus.PENDING ? 'Review' : 'View' }}
                 </Button>
               </TableCell>
@@ -178,8 +196,22 @@ async function exportCsv() {
 
       <div v-if="result && result.totalPages > 1" class="flex items-center justify-end gap-2 border-t p-3 text-sm">
         <span class="text-muted-foreground">Page {{ result.page }} of {{ result.totalPages }}</span>
-        <Button size="icon-sm" variant="outline" aria-label="Previous page" :disabled="page <= 1" @click="updateQuery({ page: String(page - 1) })"><ChevronLeft /></Button>
-        <Button size="icon-sm" variant="outline" aria-label="Next page" :disabled="page >= result.totalPages" @click="updateQuery({ page: String(page + 1) })"><ChevronRight /></Button>
+        <Button
+          size="icon-sm"
+          variant="outline"
+          aria-label="Previous page"
+          :disabled="page <= 1"
+          @click="updateQuery({ page: String(page - 1) })"
+          ><ChevronLeft
+        /></Button>
+        <Button
+          size="icon-sm"
+          variant="outline"
+          aria-label="Next page"
+          :disabled="page >= result.totalPages"
+          @click="updateQuery({ page: String(page + 1) })"
+          ><ChevronRight
+        /></Button>
       </div>
     </Card>
 

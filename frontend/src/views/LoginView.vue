@@ -20,13 +20,15 @@ const loading = ref(false)
 
 // Seeded by `npm run db:seed` in the backend. Dev server only: in a production build import.meta.env.DEV
 // is the constant false, so the list and the password are removed from the bundle.
-const demoAccounts = !import.meta.env.DEV ? [] : [
-  { email: 'claire@example.com', label: 'Claire · Validator' },
-  { email: 'alice@example.com', label: 'Alice · Requester' },
-  { email: 'bob@example.com', label: 'Bob · Requester' },
-  { email: 'carla@example.com', label: 'Carla · Requester' },
-  { email: 'david@example.com', label: 'David · Requester' },
-]
+const demoAccounts = !import.meta.env.DEV
+  ? []
+  : [
+      { email: 'claire@example.com', label: 'Claire · Validator' },
+      { email: 'alice@example.com', label: 'Alice · Requester' },
+      { email: 'bob@example.com', label: 'Bob · Requester' },
+      { email: 'carla@example.com', label: 'Carla · Requester' },
+      { email: 'david@example.com', label: 'David · Requester' },
+    ]
 const DEMO_PASSWORD = import.meta.env.DEV ? 'Password123!' : ''
 
 function useDemo(email: string) {
@@ -36,7 +38,9 @@ function useDemo(email: string) {
 
 /** Only paths inside the app: "//evil.com" (or "/\evil.com") would leave the site. */
 function safeRedirect(value: unknown): string | undefined {
-  return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') && !value.startsWith('/\\') ? value : undefined
+  return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') && !value.startsWith('/\\')
+    ? value
+    : undefined
 }
 
 async function submit() {
@@ -61,7 +65,9 @@ async function submit() {
   <div class="flex min-h-screen items-center justify-center bg-muted/40 p-4">
     <div class="w-full max-w-sm space-y-4">
       <div class="flex items-center justify-center gap-2 text-lg font-semibold">
-        <span class="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground"><Plane class="size-4" /></span>
+        <span class="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground"
+          ><Plane class="size-4"
+        /></span>
         Vacations
       </div>
       <Card>
@@ -73,13 +79,21 @@ async function submit() {
           <CardContent class="grid gap-4">
             <div class="grid gap-1.5">
               <Label for="email">Email</Label>
-              <Input id="email" v-model="form.email" type="email" autocomplete="username" placeholder="you@example.com" />
+              <Input
+                id="email"
+                v-model="form.email"
+                type="email"
+                autocomplete="username"
+                placeholder="you@example.com"
+              />
             </div>
             <div class="grid gap-1.5">
               <Label for="password">Password</Label>
               <Input id="password" v-model="form.password" type="password" autocomplete="current-password" />
             </div>
-            <Alert v-if="error" variant="destructive"><AlertDescription>{{ error }}</AlertDescription></Alert>
+            <Alert v-if="error" variant="destructive"
+              ><AlertDescription>{{ error }}</AlertDescription></Alert
+            >
           </CardContent>
           <CardFooter class="mt-4">
             <Button type="submit" class="w-full" :disabled="loading">{{ loading ? 'Signing in…' : 'Sign in' }}</Button>
@@ -88,9 +102,13 @@ async function submit() {
       </Card>
       <Card v-if="demoAccounts.length" class="bg-background/60">
         <CardContent class="space-y-2 text-sm">
-          <p class="text-muted-foreground">Demo accounts (password <code class="rounded bg-muted px-1">{{ DEMO_PASSWORD }}</code>):</p>
+          <p class="text-muted-foreground">
+            Demo accounts (password <code class="rounded bg-muted px-1">{{ DEMO_PASSWORD }}</code>):
+          </p>
           <div class="flex flex-wrap gap-1.5">
-            <Button v-for="a in demoAccounts" :key="a.email" size="xs" variant="outline" @click="useDemo(a.email)">{{ a.label }}</Button>
+            <Button v-for="a in demoAccounts" :key="a.email" size="xs" variant="outline" @click="useDemo(a.email)">{{
+              a.label
+            }}</Button>
           </div>
         </CardContent>
       </Card>

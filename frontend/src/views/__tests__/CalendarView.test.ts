@@ -10,7 +10,10 @@ import CalendarView from '../CalendarView.vue'
 vi.mock('@/api', () => ({ calendarApi: { range: vi.fn() } }))
 
 async function mountAt(url: string) {
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/calendar', component: CalendarView }] })
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/calendar', component: CalendarView }],
+  })
   await router.push(url)
   const wrapper = mount(CalendarView, { global: { plugins: [createPinia(), router] } })
   await flushPromises()
@@ -39,7 +42,10 @@ describe('CalendarView query parameters', () => {
     const { wrapper } = await mountAt('/calendar?date=2027-01-15')
     expect(wrapper.text()).toContain('Could not load the data')
 
-    await wrapper.findAll('button').find((b) => b.text().includes('Retry'))!.trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('Retry'))!
+      .trigger('click')
     await flushPromises()
     expect(calendarApi.range).toHaveBeenCalledTimes(2)
     expect(wrapper.text()).not.toContain('Could not load the data')

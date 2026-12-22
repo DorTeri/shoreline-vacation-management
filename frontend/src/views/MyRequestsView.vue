@@ -40,7 +40,11 @@ const editing = ref<VacationRequest | null>(null)
 const { isOpen: detailOpen, id: detailId, show: openDetail } = useDeepLinkDialog()
 
 const { data: requests, error: requestsError, reload: loadRequests } = useAsyncData(() => requestsApi.mine())
-const { data: balance, error: balanceError, reload: loadBalance } = useAsyncData(() => usersApi.myBalance(balanceYear.value))
+const {
+  data: balance,
+  error: balanceError,
+  reload: loadBalance,
+} = useAsyncData(() => usersApi.myBalance(balanceYear.value))
 watch(
   balanceYear,
   () => {
@@ -60,7 +64,9 @@ const counts = computed(() => {
   for (const r of list) c[r.status]++
   return c
 })
-const visible = computed(() => (tab.value === ALL ? requests.value : requests.value?.filter((r) => r.status === tab.value)) ?? [])
+const visible = computed(
+  () => (tab.value === ALL ? requests.value : requests.value?.filter((r) => r.status === tab.value)) ?? [],
+)
 
 function openCreate() {
   editing.value = null
@@ -119,7 +125,13 @@ async function confirmCancel() {
     </div>
 
     <div class="grid gap-4 md:grid-cols-3">
-      <BalanceCard v-model:year="balanceYear" :balance="balance" :years="balanceYears" :error="balanceError?.message" @retry="loadBalance" />
+      <BalanceCard
+        v-model:year="balanceYear"
+        :balance="balance"
+        :years="balanceYears"
+        :error="balanceError?.message"
+        @retry="loadBalance"
+      />
       <Card class="flex flex-col justify-center gap-1 p-6 md:col-span-2">
         <p class="text-sm text-muted-foreground">Status overview</p>
         <div class="flex flex-wrap gap-6">
@@ -136,15 +148,20 @@ async function confirmCancel() {
         <Tabs v-model="tab">
           <TabsList>
             <TabsTrigger :value="ALL">All ({{ counts.ALL }})</TabsTrigger>
-            <TabsTrigger v-for="s in STATUSES" :key="s" :value="s">{{ STATUS_META[s].label }} ({{ counts[s] }})</TabsTrigger>
+            <TabsTrigger v-for="s in STATUSES" :key="s" :value="s"
+              >{{ STATUS_META[s].label }} ({{ counts[s] }})</TabsTrigger
+            >
           </TabsList>
         </Tabs>
       </div>
 
       <div v-if="requestsError" class="p-4"><ErrorAlert :message="requestsError.message" @retry="loadRequests" /></div>
-      <div v-else-if="requests === null" class="space-y-3 p-4"><Skeleton v-for="i in 3" :key="i" class="h-6 w-full" /></div>
+      <div v-else-if="requests === null" class="space-y-3 p-4">
+        <Skeleton v-for="i in 3" :key="i" class="h-6 w-full" />
+      </div>
       <p v-else-if="visible.length === 0" class="py-10 text-center text-sm text-muted-foreground">
-        No requests here yet. <button class="text-primary hover:underline" @click="openCreate">Plan some time off</button>.
+        No requests here yet.
+        <button class="text-primary hover:underline" @click="openCreate">Plan some time off</button>.
       </p>
       <template v-else>
         <!-- Phones: one card per request, actions always visible (no horizontal scrolling). -->
@@ -152,10 +169,14 @@ async function confirmCancel() {
           <li v-for="r in visible" :key="r.id" class="flex items-start justify-between gap-3 p-4">
             <div class="min-w-0 space-y-1 text-sm">
               <p class="font-medium">{{ formatRange(r.startDate, r.endDate) }}</p>
-              <p class="text-muted-foreground">{{ r.workingDays }} working day(s) · submitted {{ formatTimestampDate(r.createdAt) }}</p>
+              <p class="text-muted-foreground">
+                {{ r.workingDays }} working day(s) · submitted {{ formatTimestampDate(r.createdAt) }}
+              </p>
               <p v-if="r.reason" class="truncate text-muted-foreground">{{ r.reason }}</p>
               <StatusBadge :status="r.status" />
-              <p v-if="r.status === RequestStatus.REJECTED && r.reviewComment" class="text-xs text-muted-foreground">“{{ r.reviewComment }}”</p>
+              <p v-if="r.status === RequestStatus.REJECTED && r.reviewComment" class="text-xs text-muted-foreground">
+                “{{ r.reviewComment }}”
+              </p>
             </div>
             <MyRequestActions :request="r" @details="openDetail(r.id)" @edit="openEdit(r)" @cancel="askCancel(r)" />
           </li>
@@ -179,7 +200,11 @@ async function confirmCancel() {
               <TableCell class="max-w-56 truncate text-muted-foreground">{{ r.reason ?? '—' }}</TableCell>
               <TableCell>
                 <StatusBadge :status="r.status" />
-                <p v-if="r.status === RequestStatus.REJECTED && r.reviewComment" class="mt-1 max-w-56 truncate text-xs text-muted-foreground" :title="r.reviewComment">
+                <p
+                  v-if="r.status === RequestStatus.REJECTED && r.reviewComment"
+                  class="mt-1 max-w-56 truncate text-xs text-muted-foreground"
+                  :title="r.reviewComment"
+                >
                   “{{ r.reviewComment }}”
                 </p>
               </TableCell>
@@ -201,12 +226,15 @@ async function confirmCancel() {
         <AlertDialogHeader>
           <AlertDialogTitle>Cancel this request?</AlertDialogTitle>
           <AlertDialogDescription v-if="cancelTarget">
-            Your vacation {{ formatRange(cancelTarget.startDate, cancelTarget.endDate) }} will be withdrawn. This cannot be undone.
+            Your vacation {{ formatRange(cancelTarget.startDate, cancelTarget.endDate) }} will be withdrawn. This cannot
+            be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel :disabled="cancelling">Keep it</AlertDialogCancel>
-          <Button variant="destructive" :disabled="cancelling" @click="confirmCancel">{{ cancelling ? 'Cancelling…' : 'Cancel request' }}</Button>
+          <Button variant="destructive" :disabled="cancelling" @click="confirmCancel">{{
+            cancelling ? 'Cancelling…' : 'Cancel request'
+          }}</Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

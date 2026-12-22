@@ -44,7 +44,14 @@ async function review(decision: ReviewDecision) {
 <template>
   <div class="grid gap-2 rounded-lg border p-3">
     <Label :for="commentId">Comment <span class="font-normal text-muted-foreground">(required to reject)</span></Label>
-    <Textarea :id="commentId" v-model="comment" rows="2" :maxlength="COMMENT_MAX_LENGTH" placeholder="Add a note for the employee" :aria-invalid="!!error" />
+    <Textarea
+      :id="commentId"
+      v-model="comment"
+      rows="2"
+      :maxlength="COMMENT_MAX_LENGTH"
+      placeholder="Add a note for the employee"
+      :aria-invalid="!!error"
+    />
     <p v-if="error" class="text-xs text-destructive" role="alert">{{ error }}</p>
     <div class="flex justify-end gap-2">
       <Button variant="destructive" :disabled="!!busy" @click="review('reject')">

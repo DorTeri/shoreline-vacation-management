@@ -30,20 +30,37 @@ function onReviewed() {
         <DialogDescription>Vacation details</DialogDescription>
       </DialogHeader>
       <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-        <div><dt class="text-muted-foreground">From</dt><dd class="font-medium">{{ formatLongDate(entry.startDate) }}</dd></div>
-        <div><dt class="text-muted-foreground">To</dt><dd class="font-medium">{{ formatLongDate(entry.endDate) }}</dd></div>
+        <div>
+          <dt class="text-muted-foreground">From</dt>
+          <dd class="font-medium">{{ formatLongDate(entry.startDate) }}</dd>
+        </div>
+        <div>
+          <dt class="text-muted-foreground">To</dt>
+          <dd class="font-medium">{{ formatLongDate(entry.endDate) }}</dd>
+        </div>
         <div>
           <dt class="text-muted-foreground">Number of days</dt>
-          <dd class="font-medium">{{ entry.days }} day(s) <span class="font-normal text-muted-foreground">· {{ entry.workingDays }} working</span></dd>
+          <dd class="font-medium">
+            {{ entry.days }} day(s)
+            <span class="font-normal text-muted-foreground">· {{ entry.workingDays }} working</span>
+          </dd>
         </div>
-        <div><dt class="text-muted-foreground">Status</dt><dd><StatusBadge :status="entry.status" /></dd></div>
-        <div v-if="entry.reason" class="col-span-2"><dt class="text-muted-foreground">Reason</dt><dd>{{ entry.reason }}</dd></div>
+        <div>
+          <dt class="text-muted-foreground">Status</dt>
+          <dd><StatusBadge :status="entry.status" /></dd>
+        </div>
+        <div v-if="entry.reason" class="col-span-2">
+          <dt class="text-muted-foreground">Reason</dt>
+          <dd>{{ entry.reason }}</dd>
+        </div>
       </dl>
       <template v-if="canReview">
         <ConflictList :request-id="entry.id" />
         <ReviewActions :request-id="entry.id" :employee="entry.userName" @reviewed="onReviewed" />
       </template>
-      <p v-else-if="entry.status === RequestStatus.PENDING && !auth.isValidator" class="text-xs text-muted-foreground">Waiting for a validator's decision.</p>
+      <p v-else-if="entry.status === RequestStatus.PENDING && !auth.isValidator" class="text-xs text-muted-foreground">
+        Waiting for a validator's decision.
+      </p>
     </DialogContent>
   </Dialog>
 </template>

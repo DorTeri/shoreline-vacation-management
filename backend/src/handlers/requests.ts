@@ -46,11 +46,14 @@ export const parseReview: InputParser<WithId<ReviewInput>> = (event) => ({
 	...validate(reviewInputSchema, readJsonBody(event)),
 });
 
-export const parseMyRequestsQuery: InputParser<MyRequestsQuery> = (event) => validate(myRequestsQuerySchema, readQuery(event));
+export const parseMyRequestsQuery: InputParser<MyRequestsQuery> = (event) =>
+	validate(myRequestsQuerySchema, readQuery(event));
 
-export const parseListQuery: InputParser<ListRequestsQuery> = (event) => validate(listRequestsQuerySchema, readQuery(event));
+export const parseListQuery: InputParser<ListRequestsQuery> = (event) =>
+	validate(listRequestsQuerySchema, readQuery(event));
 
-export const parseExportQuery: InputParser<RequestFilters> = (event) => validate(requestFiltersSchema, readQuery(event));
+export const parseExportQuery: InputParser<RequestFilters> = (event) =>
+	validate(requestFiltersSchema, readQuery(event));
 
 // ---------- Handlers (x-handler) ----------
 
@@ -68,7 +71,10 @@ export const listMyRequests: RouteHandler<MyRequestsQuery> = async (input, event
 };
 
 // GET /requests (validator)
-export const listRequests: RouteHandler<ListRequestsQuery> = async (input, event): Promise<PageDto<VacationRequestDto>> => {
+export const listRequests: RouteHandler<ListRequestsQuery> = async (
+	input,
+	event,
+): Promise<PageDto<VacationRequestDto>> => {
 	const { requests } = await getContainer();
 	const { items, total } = await requests.list(requireAuth(event), input);
 	return {
@@ -85,11 +91,15 @@ export const exportRequests: RouteHandler<RequestFilters> = async (input, event)
 	const { requests } = await getContainer();
 	const csv = toRequestsCsv((await requests.listForExport(requireAuth(event), input)).map(toVacationRequestDto));
 	// The framework's Response adds the CORS headers; it always JSON-encodes, so the CSV text is set afterwards.
-	const response = new Response(200, {}, {
-		"Content-Type": "text/csv; charset=utf-8",
-		"Content-Disposition": `attachment; filename="vacation-requests.csv"`,
-		"Access-Control-Expose-Headers": "Content-Disposition",
-	});
+	const response = new Response(
+		200,
+		{},
+		{
+			"Content-Type": "text/csv; charset=utf-8",
+			"Content-Disposition": `attachment; filename="vacation-requests.csv"`,
+			"Access-Control-Expose-Headers": "Content-Disposition",
+		},
+	);
 	response.body = csv;
 	return response;
 };
