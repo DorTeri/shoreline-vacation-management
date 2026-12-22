@@ -17,6 +17,8 @@ function tokenExpiresAt(token: string): number | undefined {
 export const useAuthStore = defineStore('auth', () => {
   const token = ref<string | null>(localStorage.getItem(TOKEN_KEY))
   const user = ref<User | null>(null)
+  /** True when the session ended on its own (expired / revoked), not by clicking "Sign out". */
+  const sessionExpired = ref(false)
   let restoring: Promise<void> | undefined
   let expiryTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -28,10 +30,11 @@ export const useAuthStore = defineStore('auth', () => {
   function scheduleExpiry(value: string) {
     clearTimeout(expiryTimer)
     const expiresAt = tokenExpiresAt(value)
-    if (expiresAt) expiryTimer = setTimeout(logout, Math.max(expiresAt - Date.now(), 0))
+    if (expiresAt) expiryTimer = setTimeout(expire, Math.max(expiresAt - Date.now(), 0))
   }
 
   function setSession(newToken: string, newUser: User) {
+    sessionExpired.value = false
     token.value = newToken
     user.value = newUser
     localStorage.setItem(TOKEN_KEY, newToken)
@@ -48,6 +51,11 @@ export const useAuthStore = defineStore('auth', () => {
     token.value = null
     user.value = null
     localStorage.removeItem(TOKEN_KEY)
+  }
+
+  function expire() {
+    sessionExpired.value = true
+    logout()
   }
 
   /** On page load: turn a stored token back into a user (or drop it). Runs once. */
@@ -67,8 +75,8 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   setUnauthorizedListener(() => {
-    if (token.value) logout()
+    if (token.value) expire()
   })
 
-  return { token, user, isAuthenticated, isValidator, isRequester, homeRoute, login, logout, restore }
+  return { token, user, sessionExpired, isAuthenticated, isValidator, isRequester, homeRoute, login, logout, restore }
 })

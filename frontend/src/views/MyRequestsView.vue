@@ -15,7 +15,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { formatDate, formatRange } from '@/lib/dates'
+import { formatDate, formatRange, today } from '@/lib/dates'
 import { STATUS_META, STATUSES } from '@/lib/status'
 import type { Balance, RequestStatus, VacationRequest } from '@/types/api'
 
@@ -25,6 +25,9 @@ const router = useRouter()
 const requests = ref<VacationRequest[] | null>(null)
 const balance = ref<Balance | null>(null)
 const tab = ref<'ALL' | RequestStatus>('ALL')
+const currentYear = Number(today().slice(0, 4))
+const balanceYears = [currentYear, currentYear + 1]
+const balanceYear = ref(currentYear)
 
 const formOpen = ref(false)
 const editing = ref<VacationRequest | null>(null)
@@ -38,11 +41,16 @@ const counts = computed(() => {
 })
 const visible = computed(() => (tab.value === 'ALL' ? requests.value : requests.value?.filter((r) => r.status === tab.value)) ?? [])
 
-async function load() {
-  const [mine, bal] = await Promise.all([requestsApi.mine(), usersApi.myBalance()])
-  requests.value = mine
-  balance.value = bal
+async function loadBalance() {
+  balance.value = await usersApi.myBalance(balanceYear.value).catch(() => null)
 }
+
+async function load() {
+  const [mine] = await Promise.all([requestsApi.mine(), loadBalance()])
+  requests.value = mine
+}
+
+watch(balanceYear, loadBalance)
 
 function openCreate() {
   editing.value = null
@@ -94,7 +102,7 @@ onMounted(load)
     </div>
 
     <div class="grid gap-4 md:grid-cols-3">
-      <BalanceCard :balance="balance" />
+      <BalanceCard v-model:year="balanceYear" :balance="balance" :years="balanceYears" />
       <Card class="flex flex-col justify-center gap-1 p-6 md:col-span-2">
         <p class="text-sm text-muted-foreground">Status overview</p>
         <div class="flex flex-wrap gap-6">
@@ -171,7 +179,7 @@ onMounted(load)
       </Table>
     </Card>
 
-    <RequestFormDialog v-model:open="formOpen" :request="editing" :balance="balance" @saved="load" />
+    <RequestFormDialog v-model:open="formOpen" :request="editing" @saved="load" />
     <RequestDetailDialog v-model:open="detailOpen" :request-id="detailId" />
   </div>
 </template>

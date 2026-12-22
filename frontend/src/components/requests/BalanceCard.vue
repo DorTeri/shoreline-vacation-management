@@ -4,7 +4,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton'
 import type { Balance } from '@/types/api'
 
-const props = defineProps<{ balance: Balance | null }>()
+const props = defineProps<{ balance: Balance | null; years: number[] }>()
+const year = defineModel<number>('year', { required: true })
 
 const pct = (n: number) => (props.balance && props.balance.allowance > 0 ? (n / props.balance.allowance) * 100 : 0)
 const approvedPct = computed(() => pct(props.balance?.approvedDays ?? 0))
@@ -14,7 +15,21 @@ const pendingPct = computed(() => pct(props.balance?.pendingDays ?? 0))
 <template>
   <Card>
     <CardHeader>
-      <CardDescription>Leave balance {{ balance?.year }}</CardDescription>
+      <div class="flex items-center justify-between">
+        <CardDescription>Leave balance</CardDescription>
+        <div class="flex rounded-md bg-muted p-0.5 text-xs" role="group" aria-label="Balance year">
+          <button
+            v-for="y in years"
+            :key="y"
+            type="button"
+            :class="['rounded px-2 py-0.5', y === year ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground']"
+            :aria-pressed="y === year"
+            @click="year = y"
+          >
+            {{ y }}
+          </button>
+        </div>
+      </div>
       <CardTitle class="text-3xl tabular-nums">
         <template v-if="balance">
           {{ balance.remainingDays }}

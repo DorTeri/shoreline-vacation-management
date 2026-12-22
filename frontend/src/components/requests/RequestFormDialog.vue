@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
-import { requestsApi } from '@/api'
+import { requestsApi, usersApi } from '@/api'
 import { toApiError } from '@/api/http'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -15,7 +15,6 @@ import type { Balance, VacationRequest } from '@/types/api'
 const props = defineProps<{
   /** Request to edit; omit to create. */
   request?: VacationRequest | null
-  balance?: Balance | null
 }>()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ saved: [VacationRequest] }>()
@@ -27,8 +26,21 @@ const submitting = ref(false)
 const minDate = today()
 const isEdit = computed(() => !!props.request)
 
+// Balance of the year the vacation starts in (a request in January is checked against next year's allowance).
+const balance = ref<Balance | null>(null)
+watch(
+  () => form.startDate.slice(0, 4),
+  async (year) => {
+    balance.value = null
+    if (open.value && /^\d{4}$/.test(year)) balance.value = await usersApi.myBalance(Number(year)).catch(() => null)
+  },
+)
+
 watch(open, (isOpen) => {
-  if (!isOpen) return
+  if (!isOpen) {
+    form.startDate = '' // so reopening always refetches the balance
+    return
+  }
   form.startDate = props.request?.startDate ?? ''
   form.endDate = props.request?.endDate ?? ''
   form.reason = props.request?.reason ?? ''
@@ -47,10 +59,10 @@ watch(
 const preview = computed(() => {
   if (!form.startDate || !form.endDate || form.endDate < form.startDate) return null
   const working = workingDays(form.startDate, form.endDate)
-  // When editing, the request's current days are already counted in the balance.
-  const alreadyCounted = props.request ? props.request.workingDays : 0
-  const remaining = props.balance ? props.balance.remainingDays + alreadyCounted - working : null
-  return { days: calendarDays(form.startDate, form.endDate), working, remaining }
+  // When editing, the request's current days are already counted in that year's balance.
+  const alreadyCounted = props.request && props.request.startDate.slice(0, 4) === balance.value?.year.toString() ? props.request.workingDays : 0
+  const remaining = balance.value ? balance.value.remainingDays + alreadyCounted - working : null
+  return { days: calendarDays(form.startDate, form.endDate), working, remaining, year: balance.value?.year }
 })
 
 /** Same rules as the server, checked early for a fast answer. The server stays the authority. */
@@ -119,7 +131,7 @@ async function submit() {
           <template v-if="preview.remaining !== null">
             ·
             <span :class="preview.remaining < 0 ? 'font-medium text-destructive' : 'text-muted-foreground'">
-              {{ preview.remaining < 0 ? `exceeds your balance by ${-preview.remaining}` : `${preview.remaining} left after this` }}
+              {{ preview.remaining < 0 ? `exceeds your ${preview.year} balance by ${-preview.remaining}` : `${preview.remaining} left in ${preview.year} after this` }}
             </span>
           </template>
         </div>

@@ -56,7 +56,7 @@ async function onReviewed(updated: VacationRequest) {
     <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-lg">
       <DialogHeader>
         <DialogTitle>Vacation request</DialogTitle>
-        <DialogDescription v-if="detail">{{ detail.user?.fullName }} · {{ detail.user?.email }}</DialogDescription>
+        <DialogDescription>{{ detail ? `${detail.user?.fullName} · ${detail.user?.email}` : 'Loading…' }}</DialogDescription>
       </DialogHeader>
 
       <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
