@@ -1,28 +1,27 @@
 <script setup lang="ts">
 import { Check, X } from '@lucide/vue'
-import { ref } from 'vue'
+import { ref, useId } from 'vue'
 import { toast } from 'vue-sonner'
 import { requestsApi } from '@/api'
 import { toApiError } from '@/api/http'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { reviewCommentError } from '@/lib/validation'
 import { COMMENT_MAX_LENGTH, type ReviewDecision, type VacationRequest } from '@/types/api'
 
 /** Approve / reject a pending request. Used in the review page and directly in the calendar. */
 const props = defineProps<{ requestId: string; employee?: string }>()
 const emit = defineEmits<{ reviewed: [VacationRequest] }>()
 
+const commentId = useId()
 const comment = ref('')
 const error = ref<string | null>(null)
 const busy = ref<ReviewDecision | null>(null)
 
 async function review(decision: ReviewDecision) {
-  error.value = null
-  if (decision === 'reject' && !comment.value.trim()) {
-    error.value = 'A comment is required to reject a request.'
-    return
-  }
+  error.value = reviewCommentError(decision, comment.value) ?? null
+  if (error.value) return
   busy.value = decision
   try {
     const result =
@@ -44,8 +43,8 @@ async function review(decision: ReviewDecision) {
 
 <template>
   <div class="grid gap-2 rounded-lg border p-3">
-    <Label for="review-comment">Comment <span class="font-normal text-muted-foreground">(required to reject)</span></Label>
-    <Textarea id="review-comment" v-model="comment" rows="2" :maxlength="COMMENT_MAX_LENGTH" placeholder="Add a note for the employee" :aria-invalid="!!error" />
+    <Label :for="commentId">Comment <span class="font-normal text-muted-foreground">(required to reject)</span></Label>
+    <Textarea :id="commentId" v-model="comment" rows="2" :maxlength="COMMENT_MAX_LENGTH" placeholder="Add a note for the employee" :aria-invalid="!!error" />
     <p v-if="error" class="text-xs text-destructive" role="alert">{{ error }}</p>
     <div class="flex justify-end gap-2">
       <Button variant="destructive" :disabled="!!busy" @click="review('reject')">

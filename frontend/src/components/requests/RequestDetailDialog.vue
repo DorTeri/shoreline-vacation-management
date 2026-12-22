@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { requestsApi } from '@/api'
-import { toApiError } from '@/api/http'
+import ErrorAlert from '@/components/ErrorAlert.vue'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useAsyncData } from '@/composables/useAsyncData'
 import { formatDateTime, formatLongDate } from '@/lib/dates'
 import { STATUS_META } from '@/lib/status'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth'
-import { RequestStatus, type HistoryAction, type VacationRequest, type VacationRequestDetail } from '@/types/api'
+import { RequestStatus, type HistoryAction, type VacationRequest } from '@/types/api'
 import ConflictList from './ConflictList.vue'
 import ReviewActions from './ReviewActions.vue'
 import StatusBadge from './StatusBadge.vue'
@@ -19,8 +20,7 @@ const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ changed: [VacationRequest] }>()
 
 const auth = useAuthStore()
-const detail = ref<VacationRequestDetail | null>(null)
-const error = ref<string | null>(null)
+const { data: detail, error, reload } = useAsyncData(() => (props.requestId ? requestsApi.get(props.requestId) : Promise.resolve(null)))
 
 const ACTION_LABEL: Record<HistoryAction, string> = {
   SUBMITTED: 'Submitted',
@@ -30,24 +30,22 @@ const ACTION_LABEL: Record<HistoryAction, string> = {
   REJECTED: 'Rejected',
 }
 
-async function load() {
-  if (!props.requestId) return
-  detail.value = null
-  error.value = null
-  try {
-    detail.value = await requestsApi.get(props.requestId)
-  } catch (e) {
-    error.value = toApiError(e).message
-  }
-}
-
-watch([open, () => props.requestId], ([isOpen]) => isOpen && load(), { immediate: true })
+// Fresh data every time the dialog opens; never show the previous request while the next one loads.
+watch(
+  [open, () => props.requestId],
+  ([isOpen, id]) => {
+    if (!isOpen || !id) return
+    detail.value = null
+    void reload()
+  },
+  { immediate: true },
+)
 
 const canReview = computed(() => auth.isValidator && detail.value?.status === RequestStatus.PENDING)
 
 async function onReviewed(updated: VacationRequest) {
   emit('changed', updated)
-  await load()
+  await reload()
 }
 </script>
 
@@ -59,7 +57,7 @@ async function onReviewed(updated: VacationRequest) {
         <DialogDescription>{{ detail ? `${detail.user?.fullName} · ${detail.user?.email}` : 'Loading…' }}</DialogDescription>
       </DialogHeader>
 
-      <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
+      <ErrorAlert v-if="error" :message="error.message" @retry="reload" />
       <div v-else-if="!detail" class="space-y-3"><Skeleton class="h-20 w-full" /><Skeleton class="h-32 w-full" /></div>
 
       <div v-else class="grid gap-4">

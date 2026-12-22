@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { Balance } from '@/types/api'
 
-const props = defineProps<{ balance: Balance | null; years: number[] }>()
+const props = defineProps<{ balance: Balance | null; years: number[]; error?: string }>()
+defineEmits<{ retry: [] }>()
 const year = defineModel<number>('year', { required: true })
 
 const pct = (n: number) => (props.balance && props.balance.allowance > 0 ? (n / props.balance.allowance) * 100 : 0)
@@ -35,10 +37,14 @@ const pendingPct = computed(() => pct(props.balance?.pendingDays ?? 0))
           {{ balance.remainingDays }}
           <span class="text-base font-normal text-muted-foreground">/ {{ balance.allowance }} working days left</span>
         </template>
-        <Skeleton v-else class="h-9 w-40" />
+        <Skeleton v-else-if="!error" class="h-9 w-40" />
       </CardTitle>
     </CardHeader>
-    <CardContent v-if="balance" class="space-y-2">
+    <CardContent v-if="error">
+      <p class="text-sm text-destructive" role="alert">Could not load your balance. {{ error }}</p>
+      <Button size="xs" variant="outline" class="mt-2" @click="$emit('retry')">Retry</Button>
+    </CardContent>
+    <CardContent v-else-if="balance" class="space-y-2">
       <div class="flex h-2 overflow-hidden rounded-full bg-muted" role="img" :aria-label="`${balance.approvedDays} approved, ${balance.pendingDays} pending`">
         <div class="bg-emerald-600" :style="{ width: `${approvedPct}%` }" />
         <div class="bg-amber-400" :style="{ width: `${pendingPct}%` }" />

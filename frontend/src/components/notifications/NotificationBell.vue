@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Bell } from '@lucide/vue'
+import { Bell, CheckCheck } from '@lucide/vue'
 import { useRouter } from 'vue-router'
 import { Button } from '@/components/ui/button'
 import {
@@ -42,12 +42,7 @@ async function open(notification: AppNotification) {
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end" class="w-80">
-      <DropdownMenuLabel class="flex items-center justify-between">
-        Notifications
-        <button v-if="store.unreadCount" class="text-xs font-normal text-primary hover:underline" @click.stop="store.markAllRead()">
-          Mark all as read
-        </button>
-      </DropdownMenuLabel>
+      <DropdownMenuLabel>Notifications</DropdownMenuLabel>
       <DropdownMenuSeparator />
       <p v-if="!store.items.length" class="px-2 py-6 text-center text-sm text-muted-foreground">You're all caught up.</p>
       <DropdownMenuItem
@@ -62,6 +57,13 @@ async function open(notification: AppNotification) {
           <span class="text-xs text-muted-foreground">{{ timeAgo(n.createdAt) }}</span>
         </span>
       </DropdownMenuItem>
+      <template v-if="store.unreadCount">
+        <DropdownMenuSeparator />
+        <!-- A menu item, so it is reachable with the arrow keys; the menu stays open to show the result. -->
+        <DropdownMenuItem class="justify-center text-primary" @select.prevent="store.markAllRead()">
+          <CheckCheck /> Mark all as read
+        </DropdownMenuItem>
+      </template>
     </DropdownMenuContent>
   </DropdownMenu>
 </template>

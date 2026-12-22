@@ -18,7 +18,8 @@ const form = reactive({ email: '', password: '' })
 const error = ref<string | null>(null)
 const loading = ref(false)
 
-// Seeded by `npm run db:seed` in the backend.
+// Seeded by `npm run db:seed` in the backend. Shown only by the dev server, never in a production build.
+const showDemoAccounts = import.meta.env.DEV
 const demoAccounts = [
   { email: 'claire@example.com', label: 'Claire · Validator' },
   { email: 'alice@example.com', label: 'Alice · Requester' },
@@ -85,7 +86,7 @@ async function submit() {
           </CardFooter>
         </form>
       </Card>
-      <Card class="bg-background/60">
+      <Card v-if="showDemoAccounts" class="bg-background/60">
         <CardContent class="space-y-2 text-sm">
           <p class="text-muted-foreground">Demo accounts (password <code class="rounded bg-muted px-1">{{ DEMO_PASSWORD }}</code>):</p>
           <div class="flex flex-wrap gap-1.5">

@@ -1,20 +1,21 @@
 <script setup lang="ts">
 import { TriangleAlert, Users } from '@lucide/vue'
-import { ref, watch } from 'vue'
+import { watch } from 'vue'
 import { requestsApi } from '@/api'
+import { Button } from '@/components/ui/button'
+import { useAsyncData } from '@/composables/useAsyncData'
 import { formatRange } from '@/lib/dates'
-import type { Conflict } from '@/types/api'
 import StatusBadge from './StatusBadge.vue'
 
 /** Feature "team conflicts": who else is off during this request. */
 const props = defineProps<{ requestId: string }>()
-const conflicts = ref<Conflict[] | null>(null)
+const { data: conflicts, error, reload } = useAsyncData(() => requestsApi.conflicts(props.requestId))
 
 watch(
   () => props.requestId,
-  async (id) => {
+  () => {
     conflicts.value = null
-    conflicts.value = await requestsApi.conflicts(id).catch(() => [])
+    void reload()
   },
   { immediate: true },
 )
@@ -27,7 +28,11 @@ watch(
       <Users v-else class="size-4 text-muted-foreground" />
       Team coverage
     </div>
-    <p v-if="conflicts === null" class="text-muted-foreground">Checking…</p>
+    <div v-if="error" class="flex flex-wrap items-center justify-between gap-2 text-destructive" role="alert">
+      <span>Could not check who else is off. {{ error.message }}</span>
+      <Button size="xs" variant="outline" @click="reload">Retry</Button>
+    </div>
+    <p v-else-if="conflicts === null" class="text-muted-foreground">Checking…</p>
     <p v-else-if="conflicts.length === 0" class="text-muted-foreground">Nobody else is off during these dates.</p>
     <ul v-else class="space-y-1.5">
       <li v-for="c in conflicts" :key="c.id" class="flex items-center justify-between gap-2">

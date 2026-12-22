@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { Ban, Eye, Pencil, Plus } from '@lucide/vue'
-import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { requestsApi, usersApi } from '@/api'
 import { toApiError } from '@/api/http'
+import ErrorAlert from '@/components/ErrorAlert.vue'
 import BalanceCard from '@/components/requests/BalanceCard.vue'
 import RequestDetailDialog from '@/components/requests/RequestDetailDialog.vue'
 import RequestFormDialog from '@/components/requests/RequestFormDialog.vue'
@@ -15,15 +15,12 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { useAsyncData } from '@/composables/useAsyncData'
+import { useDeepLinkDialog } from '@/composables/useDeepLinkDialog'
 import { formatDate, formatRange, today } from '@/lib/dates'
 import { ALL, STATUS_META, STATUSES, type StatusFilter } from '@/lib/status'
-import { RequestStatus, type Balance, type VacationRequest } from '@/types/api'
+import { RequestStatus, type VacationRequest } from '@/types/api'
 
-const route = useRoute()
-const router = useRouter()
-
-const requests = ref<VacationRequest[] | null>(null)
-const balance = ref<Balance | null>(null)
 const tab = ref<StatusFilter>(ALL)
 const currentYear = Number(today().slice(0, 4))
 const balanceYears = [currentYear, currentYear + 1]
@@ -31,8 +28,22 @@ const balanceYear = ref(currentYear)
 
 const formOpen = ref(false)
 const editing = ref<VacationRequest | null>(null)
-const detailOpen = ref(false)
-const detailId = ref<string | null>(null)
+const { isOpen: detailOpen, id: detailId, show: openDetail } = useDeepLinkDialog()
+
+const { data: requests, error: requestsError, reload: loadRequests } = useAsyncData(() => requestsApi.mine())
+const { data: balance, error: balanceError, reload: loadBalance } = useAsyncData(() => usersApi.myBalance(balanceYear.value))
+watch(
+  balanceYear,
+  () => {
+    balance.value = null // never show last year's numbers under this year's label
+    void loadBalance()
+  },
+  { immediate: true },
+)
+void loadRequests()
+
+/** After a change: the list and the balance both move. */
+const load = () => Promise.all([loadRequests(), loadBalance()])
 
 const counts = computed(() => {
   const list = requests.value ?? []
@@ -42,17 +53,6 @@ const counts = computed(() => {
 })
 const visible = computed(() => (tab.value === ALL ? requests.value : requests.value?.filter((r) => r.status === tab.value)) ?? [])
 
-async function loadBalance() {
-  balance.value = await usersApi.myBalance(balanceYear.value).catch(() => null)
-}
-
-async function load() {
-  const [mine] = await Promise.all([requestsApi.mine(), loadBalance()])
-  requests.value = mine
-}
-
-watch(balanceYear, loadBalance)
-
 function openCreate() {
   editing.value = null
   formOpen.value = true
@@ -60,10 +60,6 @@ function openCreate() {
 function openEdit(r: VacationRequest) {
   editing.value = r
   formOpen.value = true
-}
-function openDetail(id: string) {
-  detailId.value = id
-  detailOpen.value = true
 }
 
 async function cancel(r: VacationRequest) {
@@ -76,20 +72,6 @@ async function cancel(r: VacationRequest) {
     toast.error(toApiError(e).message)
   }
 }
-
-// Deep link from a notification: /my-requests?open=<id>
-watch(
-  () => route.query.open,
-  (id) => {
-    if (typeof id === 'string') {
-      openDetail(id)
-      void router.replace({ query: {} })
-    }
-  },
-  { immediate: true },
-)
-
-onMounted(load)
 </script>
 
 <template>
@@ -103,7 +85,7 @@ onMounted(load)
     </div>
 
     <div class="grid gap-4 md:grid-cols-3">
-      <BalanceCard v-model:year="balanceYear" :balance="balance" :years="balanceYears" />
+      <BalanceCard v-model:year="balanceYear" :balance="balance" :years="balanceYears" :error="balanceError?.message" @retry="loadBalance" />
       <Card class="flex flex-col justify-center gap-1 p-6 md:col-span-2">
         <p class="text-sm text-muted-foreground">Status overview</p>
         <div class="flex flex-wrap gap-6">
@@ -136,7 +118,10 @@ onMounted(load)
           </TableRow>
         </TableHeader>
         <TableBody>
-          <template v-if="requests === null">
+          <TableRow v-if="requestsError">
+            <TableCell colspan="6" class="p-4"><ErrorAlert :message="requestsError.message" @retry="loadRequests" /></TableCell>
+          </TableRow>
+          <template v-else-if="requests === null">
             <TableRow v-for="i in 3" :key="i"><TableCell colspan="6" class="px-4"><Skeleton class="h-6 w-full" /></TableCell></TableRow>
           </template>
           <TableRow v-else-if="visible.length === 0">
@@ -144,7 +129,7 @@ onMounted(load)
               No requests here yet. <button class="text-primary hover:underline" @click="openCreate">Plan some time off</button>.
             </TableCell>
           </TableRow>
-          <TableRow v-for="r in visible" :key="r.id">
+          <TableRow v-for="r in requestsError ? [] : visible" :key="r.id">
             <TableCell class="pl-4 font-medium">{{ formatRange(r.startDate, r.endDate) }}</TableCell>
             <TableCell class="tabular-nums">{{ r.workingDays }}</TableCell>
             <TableCell class="max-w-56 truncate text-muted-foreground">{{ r.reason ?? '—' }}</TableCell>

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import { toast } from 'vue-sonner'
 import { notificationsApi } from '@/api'
 import type { AppNotification } from '@/types/api'
 
@@ -33,17 +34,28 @@ export const useNotificationsStore = defineStore('notifications', () => {
     unreadCount.value = 0
   }
 
+  // Both updates are optimistic. If the call fails, the server's state is reloaded (which undoes the change);
+  // they never throw, so opening a notification still navigates.
   async function markRead(notification: AppNotification) {
     if (notification.read) return
     notification.read = true
     unreadCount.value = Math.max(unreadCount.value - 1, 0)
-    await notificationsApi.markRead(notification.id)
+    try {
+      await notificationsApi.markRead(notification.id)
+    } catch {
+      await refresh()
+    }
   }
 
   async function markAllRead() {
     items.value.forEach((n) => (n.read = true))
     unreadCount.value = 0
-    await notificationsApi.markAllRead()
+    try {
+      await notificationsApi.markAllRead()
+    } catch {
+      toast.error('Could not mark the notifications as read.')
+      await refresh()
+    }
   }
 
   return { items, unreadCount, start, stop, refresh, markRead, markAllRead }

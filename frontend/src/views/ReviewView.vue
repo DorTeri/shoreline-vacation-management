@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ChevronLeft, ChevronRight, Download } from '@lucide/vue'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { requestsApi, usersApi } from '@/api'
 import { toApiError } from '@/api/http'
+import ErrorAlert from '@/components/ErrorAlert.vue'
 import RequestDetailDialog from '@/components/requests/RequestDetailDialog.vue'
 import StatusBadge from '@/components/requests/StatusBadge.vue'
 import { Button } from '@/components/ui/button'
@@ -12,10 +13,12 @@ import { Card } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { useAsyncData } from '@/composables/useAsyncData'
+import { useDeepLinkDialog } from '@/composables/useDeepLinkDialog'
 import { formatDate, formatRange } from '@/lib/dates'
 import { isUuid, queryPage, queryString } from '@/lib/query'
 import { ALL, isRequestStatus, STATUS_META, STATUSES, type StatusFilter } from '@/lib/status'
-import { RequestStatus, Role, type Page, type RequestFilters, type User, type VacationRequest } from '@/types/api'
+import { RequestStatus, Role, type RequestFilters, type User } from '@/types/api'
 
 const PAGE_SIZE = 10
 
@@ -40,8 +43,10 @@ const userId = computed<string>({
 })
 const page = computed(() => queryPage(route.query.page))
 
-function updateQuery(patch: Record<string, string | undefined>) {
-  void router.replace({ query: { ...route.query, ...patch } })
+/** Filter and page changes are pushed, so the back button returns to the previous filter. */
+function updateQuery(patch: Record<string, string | undefined>, options: { replace?: boolean } = {}) {
+  const location = { query: { ...route.query, ...patch } }
+  void (options.replace ? router.replace(location) : router.push(location))
 }
 
 const filters = computed<RequestFilters>(() => ({
@@ -49,28 +54,27 @@ const filters = computed<RequestFilters>(() => ({
   userId: userId.value === ALL ? undefined : userId.value,
 }))
 
-const result = ref<Page<VacationRequest> | null>(null)
-const users = ref<User[]>([])
-const loading = ref(false)
-const exporting = ref(false)
-const detailOpen = ref(false)
-const detailId = ref<string | null>(null)
+const { data: result, loading, error, reload } = useAsyncData(() =>
+  requestsApi.list({ ...filters.value, page: page.value, pageSize: PAGE_SIZE }),
+)
+// Sources are plain values, so other query changes (such as ?open=) do not reload the list.
+watch([status, userId, page], reload, { immediate: true })
 
-async function load() {
-  loading.value = true
-  try {
-    result.value = await requestsApi.list({ ...filters.value, page: page.value, pageSize: PAGE_SIZE })
-  } catch (e) {
-    toast.error(toApiError(e).message)
-  } finally {
-    loading.value = false
+// The page can disappear under the user, e.g. after approving the last pending request of the last page.
+watch(result, (r) => {
+  if (r && page.value > Math.max(r.totalPages, 1)) {
+    updateQuery({ page: r.totalPages > 1 ? String(r.totalPages) : undefined }, { replace: true })
   }
-}
+})
 
-function openDetail(id: string) {
-  detailId.value = id
-  detailOpen.value = true
-}
+const users = ref<User[]>([])
+const exporting = ref(false)
+const { isOpen: detailOpen, id: detailId, show: openDetail } = useDeepLinkDialog()
+
+usersApi
+  .list(Role.REQUESTER)
+  .then((list) => (users.value = list))
+  .catch((e: unknown) => toast.error('Could not load the employee filter.', { description: toApiError(e).message }))
 
 async function exportCsv() {
   exporting.value = true
@@ -86,24 +90,6 @@ async function exportCsv() {
     exporting.value = false
   }
 }
-
-watch(() => [route.query.status, route.query.userId, route.query.page], load)
-watch(
-  () => route.query.open,
-  (id) => {
-    if (typeof id === 'string') {
-      openDetail(id)
-      const { open: _open, ...rest } = route.query
-      void router.replace({ query: rest })
-    }
-  },
-  { immediate: true },
-)
-
-onMounted(async () => {
-  void load()
-  users.value = await usersApi.list(Role.REQUESTER).catch(() => [])
-})
 </script>
 
 <template>
@@ -148,13 +134,16 @@ onMounted(async () => {
           </TableRow>
         </TableHeader>
         <TableBody :class="loading && result ? 'opacity-60' : ''">
-          <template v-if="!result">
+          <TableRow v-if="error">
+            <TableCell colspan="7" class="p-4"><ErrorAlert :message="error.message" @retry="reload" /></TableCell>
+          </TableRow>
+          <template v-else-if="!result">
             <TableRow v-for="i in 5" :key="i"><TableCell colspan="7" class="px-4"><Skeleton class="h-6 w-full" /></TableCell></TableRow>
           </template>
           <TableRow v-else-if="result.items.length === 0">
             <TableCell colspan="7" class="py-10 text-center text-muted-foreground">No requests match these filters.</TableCell>
           </TableRow>
-          <TableRow v-for="r in result?.items ?? []" :key="r.id" class="cursor-pointer" @click="openDetail(r.id)">
+          <TableRow v-for="r in error ? [] : (result?.items ?? [])" :key="r.id" class="cursor-pointer" @click="openDetail(r.id)">
             <TableCell class="pl-4">
               <p class="font-medium">{{ r.user?.fullName }}</p>
               <p class="text-xs text-muted-foreground">{{ r.user?.email }}</p>
@@ -180,6 +169,6 @@ onMounted(async () => {
       </div>
     </Card>
 
-    <RequestDetailDialog v-model:open="detailOpen" :request-id="detailId" @changed="load" />
+    <RequestDetailDialog v-model:open="detailOpen" :request-id="detailId" @changed="reload" />
   </div>
 </template>

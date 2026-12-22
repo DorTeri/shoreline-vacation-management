@@ -25,4 +25,12 @@ watch(
   },
 )
 
+// Last line of defence: an error nobody handled is logged and the user gets a message instead of a silent failure.
+function reportUnexpectedError(error: unknown) {
+  console.error(error)
+  toast.error('Something went wrong. Please try again.')
+}
+app.config.errorHandler = reportUnexpectedError
+window.addEventListener('unhandledrejection', (event) => reportUnexpectedError(event.reason))
+
 app.mount('#app')

@@ -2,18 +2,18 @@
 import { ChevronLeft, ChevronRight, Flame } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { toast } from 'vue-sonner'
 import { calendarApi } from '@/api'
-import { toApiError } from '@/api/http'
 import CalendarEntryDialog from '@/components/calendar/CalendarEntryDialog.vue'
 import MonthView from '@/components/calendar/MonthView.vue'
 import WeekView from '@/components/calendar/WeekView.vue'
+import ErrorAlert from '@/components/ErrorAlert.vue'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useAsyncData } from '@/composables/useAsyncData'
 import { BUSY_THRESHOLD, monthRange, weekRange, type CalendarViewMode } from '@/lib/calendar'
-import { addDays, addMonths, formatDayMonth, formatDate, formatMonth, isValidDate, isWeekend, MAX_DATE, MIN_DATE, today } from '@/lib/dates'
+import { addDays, addMonths, formatDayMonth, formatDate, formatMonth, isValidDate, MAX_DATE, MIN_DATE, today } from '@/lib/dates'
 import { queryString } from '@/lib/query'
-import { RequestStatus, type CalendarEntry, type IsoDate } from '@/types/api'
+import type { CalendarEntry, IsoDate } from '@/types/api'
 
 const route = useRoute()
 const router = useRouter()
@@ -42,25 +42,16 @@ const title = computed(() =>
   view.value === 'month' ? formatMonth(date.value) : `${formatDayMonth(range.value.from)} – ${formatDate(range.value.to)}`,
 )
 
-const entries = ref<CalendarEntry[]>([])
-const loading = ref(false)
+// The 6-week grid can spill outside the dates the API accepts (January 2000, December 2099).
+const from = computed(() => (range.value.from < MIN_DATE ? MIN_DATE : range.value.from))
+const to = computed(() => (range.value.to > MAX_DATE ? MAX_DATE : range.value.to))
+
+const { data, loading, error, reload } = useAsyncData(() => calendarApi.range(from.value, to.value))
+watch([from, to], reload, { immediate: true })
+const entries = computed(() => data.value ?? [])
+
 const selected = ref<CalendarEntry | null>(null)
 const dialogOpen = ref(false)
-
-async function load() {
-  loading.value = true
-  try {
-    // The 6-week grid can spill outside the dates the API accepts (January 2000, December 2099).
-    const from = range.value.from < MIN_DATE ? MIN_DATE : range.value.from
-    const to = range.value.to > MAX_DATE ? MAX_DATE : range.value.to
-    entries.value = await calendarApi.range(from, to)
-  } catch (e) {
-    toast.error(toApiError(e).message)
-  } finally {
-    loading.value = false
-  }
-}
-watch(range, load, { immediate: true, deep: true })
 
 const stepFrom = (step: number) => (view.value === 'month' ? addMonths(date.value, step) : addDays(date.value, step * 7))
 const canMove = (step: number) => isValidDate(stepFrom(step))
@@ -74,8 +65,6 @@ function select(entry: CalendarEntry) {
 function showWeek(d: IsoDate) {
   void router.replace({ query: { ...route.query, view: 'week', date: d } })
 }
-
-const offToday = computed(() => (isWeekend(today()) ? [] : entries.value.filter((e) => e.startDate <= today() && today() <= e.endDate && e.status === RequestStatus.APPROVED)))
 </script>
 
 <template>
@@ -83,10 +72,7 @@ const offToday = computed(() => (isWeekend(today()) ? [] : entries.value.filter(
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 class="text-2xl font-semibold tracking-tight">Team calendar</h1>
-        <p class="text-sm text-muted-foreground">
-          Who is off, and when.
-          <template v-if="offToday.length">Today: {{ offToday.map((e) => e.userName).join(', ') }}.</template>
-        </p>
+        <p class="text-sm text-muted-foreground">Who is off, and when.</p>
       </div>
       <Tabs v-model="view">
         <TabsList>
@@ -110,9 +96,12 @@ const offToday = computed(() => (isWeekend(today()) ? [] : entries.value.filter(
       </div>
     </div>
 
+    <ErrorAlert v-if="error" :message="error.message" @retry="reload" />
+    <p v-else-if="data && !entries.length && !loading" class="text-sm text-muted-foreground">Nobody is off this {{ view }}.</p>
+
     <MonthView v-if="view === 'month'" :date="date" :entries="entries" @select="select" @show-week="showWeek" />
     <WeekView v-else :date="date" :entries="entries" @select="select" />
 
-    <CalendarEntryDialog v-model:open="dialogOpen" :entry="selected" @reviewed="load" />
+    <CalendarEntryDialog v-model:open="dialogOpen" :entry="selected" @reviewed="reload" />
   </div>
 </template>
