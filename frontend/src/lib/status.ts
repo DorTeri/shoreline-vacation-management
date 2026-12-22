@@ -1,30 +1,39 @@
 import { RequestStatus } from '@/types/api'
 
 /** One place for status labels and colours, shared by badges, tables and the calendar. */
-export const STATUS_META: Record<RequestStatus, { label: string; badge: string; chip: string; dot: string }> = {
+export const STATUS_META: Record<
+  RequestStatus,
+  { label: string; badge: string; chip: string; dot: string; bar: string }
+> = {
+  // Waiting: amber and dashed, "not decided yet".
   PENDING: {
     label: 'Pending',
-    badge: 'bg-amber-100 text-amber-800 border-amber-200',
-    chip: 'bg-amber-50 text-amber-900 border border-dashed border-amber-400 hover:bg-amber-100',
-    dot: 'bg-amber-400',
+    badge: 'bg-amber-50 text-amber-800 border-amber-500 border-dashed',
+    chip: 'bg-amber-50 text-amber-900 border border-dashed border-amber-500 hover:bg-amber-100',
+    dot: 'bg-amber-500',
+    bar: 'bg-amber-50 border-[1.5px] border-dashed border-amber-600 text-amber-900',
   },
+  // Decided yes: the brand teal, solid.
   APPROVED: {
     label: 'Approved',
-    badge: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-    chip: 'bg-emerald-600 text-white border border-emerald-700 hover:bg-emerald-700',
-    dot: 'bg-emerald-600',
+    badge: 'bg-teal-700 text-white border-teal-700',
+    chip: 'bg-teal-700 text-white border border-teal-800 hover:bg-teal-800',
+    dot: 'bg-teal-700',
+    bar: 'bg-teal-700 text-white',
   },
   REJECTED: {
     label: 'Rejected',
-    badge: 'bg-red-100 text-red-800 border-red-200',
-    chip: 'bg-red-50 text-red-900 border border-red-300',
-    dot: 'bg-red-500',
+    badge: 'bg-rose-50 text-rose-700 border-rose-200',
+    chip: 'bg-rose-50 text-rose-900 border border-rose-300',
+    dot: 'bg-rose-600',
+    bar: 'bg-rose-50 text-rose-900',
   },
   CANCELLED: {
     label: 'Cancelled',
-    badge: 'bg-neutral-100 text-neutral-600 border-neutral-200',
-    chip: 'bg-neutral-50 text-neutral-500 border border-neutral-200 line-through',
-    dot: 'bg-neutral-400',
+    badge: 'bg-zinc-100 text-zinc-600 border-zinc-200',
+    chip: 'bg-zinc-50 text-zinc-500 border border-zinc-200 line-through',
+    dot: 'bg-zinc-400',
+    bar: 'bg-zinc-100 text-zinc-500',
   },
 }
 

@@ -32,7 +32,7 @@ describe('auth store', () => {
     await auth.login('claire@example.com', 'Password123!')
     expect(auth.isAuthenticated).toBe(true)
     expect(auth.isValidator).toBe(true)
-    expect(auth.homeRoute).toBe('review')
+    expect(auth.homeRoute).toBe('overview')
     expect(localStorage.getItem(TOKEN_KEY)).toBe(token)
 
     auth.logout()

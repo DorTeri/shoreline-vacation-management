@@ -2,6 +2,7 @@
 export const RouteName = {
   LOGIN: 'login',
   HOME: 'home',
+  OVERVIEW: 'overview',
   MY_REQUESTS: 'my-requests',
   REVIEW: 'review',
   EMPLOYEES: 'employees',

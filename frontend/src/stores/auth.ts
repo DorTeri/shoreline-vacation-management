@@ -53,7 +53,9 @@ export const useAuthStore = defineStore('auth', () => {
   const isAuthenticated = computed(() => !!token.value && !!user.value)
   const isValidator = computed(() => user.value?.role === Role.VALIDATOR)
   const isRequester = computed(() => user.value?.role === Role.REQUESTER)
-  const homeRoute = computed<RouteName>(() => (isValidator.value ? RouteName.REVIEW : RouteName.MY_REQUESTS))
+  const homeRoute = computed<RouteName>(() => (isValidator.value ? RouteName.OVERVIEW : RouteName.MY_REQUESTS))
+  /** The page where a request opens with `?open=<id>` (notifications link there). */
+  const requestsRoute = computed<RouteName>(() => (isValidator.value ? RouteName.REVIEW : RouteName.MY_REQUESTS))
 
   function scheduleExpiry(exp: number | undefined) {
     clearTimeout(expiryTimer)
@@ -112,5 +114,17 @@ export const useAuthStore = defineStore('auth', () => {
     if (token.value) expire()
   })
 
-  return { token, user, sessionExpired, isAuthenticated, isValidator, isRequester, homeRoute, login, logout, restore }
+  return {
+    token,
+    user,
+    sessionExpired,
+    isAuthenticated,
+    isValidator,
+    isRequester,
+    homeRoute,
+    requestsRoute,
+    login,
+    logout,
+    restore,
+  }
 })

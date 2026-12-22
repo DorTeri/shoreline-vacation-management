@@ -9,6 +9,7 @@ import type {
   LoginResponse,
   NewEmployeeInput,
   NotificationList,
+  Overview,
   Page,
   RequestFilters,
   RequestSort,
@@ -74,4 +75,8 @@ export const notificationsApi = {
   markRead: (id: string): Promise<void> => http.post(`/notifications/${id}/read`).then(() => undefined),
   /** 204, no body. */
   markAllRead: (): Promise<void> => http.post('/notifications/read-all').then(() => undefined),
+}
+
+export const statsApi = {
+  overview: (year?: number) => http.get<Overview>('/stats/overview', { params: { year } }).then((r) => r.data),
 }

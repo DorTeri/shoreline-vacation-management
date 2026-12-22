@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildMonthGrid, buildWeekGrid, entriesOn, isBusy, monthRange, weekRange } from '../calendar'
+import { buildMonthGrid, buildTimeline, buildWeekGrid, entriesOn, isBusy, monthRange, weekRange } from '../calendar'
 import { RequestStatus, type CalendarEntry } from '@/types/api'
 
 const entry = (
@@ -63,5 +63,24 @@ describe('calendar grid', () => {
     const days = buildWeekGrid('2027-01-15', three, '2027-01-01')
     expect(isBusy(days.find((d) => d.date === '2027-01-15')!)).toBe(true) // Friday
     expect(isBusy(days.find((d) => d.date === '2027-01-16')!)).toBe(false) // Saturday
+  })
+
+  it('builds a month timeline with one row per person and bars clipped to the month', () => {
+    const mine = { ...entry('me', '2027-02-10', '2027-02-11'), isMine: true }
+    const { days, rows } = buildTimeline(
+      '2027-02-15',
+      [
+        entry('zed', '2027-01-28', '2027-02-02'),
+        entry('amy', '2027-02-26', '2027-03-03'),
+        mine,
+        entry('old', '2027-01-04', '2027-01-05'),
+      ],
+      '2027-02-10',
+    )
+    expect(days).toHaveLength(28)
+    expect(days[9]!.isToday).toBe(true)
+    expect(rows.map((r) => r.userName)).toEqual(['me', 'amy', 'zed']) // you first, January-only left out
+    expect(rows[1]!.bars[0]).toMatchObject({ start: 26, span: 3, continuesBefore: false, continuesAfter: true })
+    expect(rows[2]!.bars[0]).toMatchObject({ start: 1, span: 2, continuesBefore: true, continuesAfter: false })
   })
 })

@@ -32,6 +32,12 @@ export const routes: RouteRecordRaw[] = [
         meta: { roles: [Role.REQUESTER], title: 'My requests' },
       },
       {
+        path: 'overview',
+        name: RouteName.OVERVIEW,
+        component: () => import('@/views/OverviewView.vue'),
+        meta: { roles: [Role.VALIDATOR], title: 'Overview' },
+      },
+      {
         path: 'review',
         name: RouteName.REVIEW,
         component: () => import('@/views/ReviewView.vue'),
@@ -80,5 +86,5 @@ router.beforeEach(async (to) => {
 })
 
 router.afterEach((to) => {
-  document.title = to.meta.title ? `${to.meta.title} · Vacations` : 'Vacations'
+  document.title = to.meta.title ? `${to.meta.title} · Shoreline` : 'Shoreline'
 })

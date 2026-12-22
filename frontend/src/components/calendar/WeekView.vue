@@ -15,7 +15,7 @@ const days = computed(() => buildWeekGrid(props.date, props.entries))
 
 <template>
   <!-- Phones: one row per day, stacked. Tablets and up: seven columns. -->
-  <div class="grid grid-cols-1 overflow-hidden rounded-lg border bg-background sm:grid-cols-7">
+  <div class="grid grid-cols-1 overflow-hidden rounded-xl border bg-card sm:grid-cols-7">
     <div
       v-for="day in days"
       :key="day.date"
@@ -39,7 +39,7 @@ const days = computed(() => buildWeekGrid(props.date, props.entries))
         <p class="text-sm font-semibold">{{ formatDayMonth(day.date) }}</p>
       </div>
       <div class="space-y-1 p-1.5">
-        <p v-if="isBusy(day)" class="flex items-center gap-1 text-[11px] font-medium text-orange-600">
+        <p v-if="isBusy(day)" class="flex items-center gap-1 text-[11px] font-medium text-rose-600">
           <Flame class="size-3" />{{ day.entries.length }} people off
         </p>
         <CalendarChip v-for="entry in day.entries" :key="entry.id" :entry="entry" @select="emit('select', $event)" />

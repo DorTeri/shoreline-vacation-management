@@ -2,9 +2,12 @@
 import { Pencil, Search, UserCheck, UserPlus, UserX } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { toast } from 'vue-sonner'
-import { employeesApi } from '@/api'
+import { employeesApi, statsApi } from '@/api'
 import { toApiError, type ApiError } from '@/api/http'
 import EmployeeFormDialog from '@/components/employees/EmployeeFormDialog.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
+import StatCard from '@/components/common/StatCard.vue'
+import UsageBar from '@/components/common/UsageBar.vue'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
@@ -17,18 +20,22 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAsyncData } from '@/composables/useAsyncData'
+import { initials } from '@/lib/people'
 import { RouteName } from '@/router/names'
 import { ErrorCode, RequestStatus, type Employee } from '@/types/api'
 
-const { data: employees, loading, error, reload } = useAsyncData(employeesApi.list)
+const { data: employees, loading, error, reload: reloadEmployees } = useAsyncData(employeesApi.list)
+// This year's usage per person: extra context, so a failure only hides the bars.
+const { data: overview, reload: reloadUsage } = useAsyncData(() => statsApi.overview())
+const reload = () => Promise.all([reloadEmployees(), reloadUsage()])
 void reload()
+const usageFor = (id: string) => overview.value?.people.find((p) => p.userId === id) ?? null
 
 // A team fits in one response, so search and the status filter run in the browser.
 const ACCOUNT_FILTERS = { ALL: 'All employees', ACTIVE: 'Active', INACTIVE: 'Inactive' } as const
@@ -45,6 +52,20 @@ const visible = computed(() => {
   )
 })
 const activeCount = computed(() => employees.value?.filter((e) => e.isActive).length ?? 0)
+const people = computed(() => overview.value?.people ?? [])
+const daysTaken = computed(() => people.value.reduce((sum, p) => sum + p.approvedDays, 0))
+const averageAllowance = computed(() => {
+  const active = employees.value?.filter((e) => e.isActive) ?? []
+  return active.length ? Math.round(active.reduce((sum, e) => sum + e.annualAllowance, 0) / active.length) : 0
+})
+// Who has the most days left: a nudge to plan time off before the year ends.
+const mostLeft = computed(() => {
+  const top = Math.max(...people.value.map((p) => p.remainingDays))
+  const leaders = people.value.filter((p) => p.remainingDays === top)
+  if (!leaders.length) return null
+  const names = leaders.length === 1 ? leaders[0]!.fullName : `${leaders[0]!.fullName} and ${leaders.length - 1} more`
+  return { remainingDays: top, names }
+})
 
 // ---------- Create / edit ----------
 const formOpen = ref(false)
@@ -103,15 +124,32 @@ async function reactivate(employee: Employee) {
 
 <template>
   <div class="space-y-6">
-    <div class="flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 class="text-2xl font-semibold tracking-tight">Employees</h1>
-        <p class="text-sm text-muted-foreground">Create requester accounts and set each one's yearly allowance.</p>
-      </div>
+    <PageHeader title="Employees" description="Create requester accounts and set each one's yearly allowance.">
       <Button @click="openForm(null)"><UserPlus /> New employee</Button>
-    </div>
+    </PageHeader>
 
-    <Card class="gap-0 p-0">
+    <section class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" aria-label="Team numbers">
+      <StatCard
+        label="Active employees"
+        :value="employees ? activeCount : null"
+        :note="employees ? `${employees.length - activeCount} inactive` : undefined"
+      />
+      <StatCard label="Average allowance" :value="employees ? averageAllowance : null" note="Working days a year" />
+      <StatCard
+        :label="`Days taken · ${overview?.year ?? ''}`"
+        :value="overview ? daysTaken : null"
+        :note="overview ? 'Approved, across the team' : undefined"
+        tone="good"
+      />
+      <StatCard
+        label="Most days left"
+        :value="overview ? (mostLeft?.remainingDays ?? 0) : null"
+        :note="overview ? (mostLeft ? mostLeft.names : 'No active employees') : undefined"
+        tone="warning"
+      />
+    </section>
+
+    <section class="overflow-hidden rounded-xl border bg-card" aria-label="Employees">
       <div class="flex flex-wrap items-center gap-3 border-b p-3">
         <div class="relative w-full sm:w-64">
           <Search class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -149,8 +187,8 @@ async function reactivate(employee: Employee) {
                   class="ml-2 inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium"
                   :class="
                     e.isActive
-                      ? 'border-emerald-200 bg-emerald-100 text-emerald-800'
-                      : 'border-neutral-200 bg-neutral-100 text-neutral-600'
+                      ? 'border-teal-200 bg-teal-50 text-teal-800'
+                      : 'border-zinc-200 bg-zinc-100 text-zinc-600'
                   "
                   >{{ e.isActive ? 'Active' : 'Inactive' }}</span
                 >
@@ -184,9 +222,10 @@ async function reactivate(employee: Employee) {
 
         <Table class="hidden md:table">
           <TableHeader>
-            <TableRow>
+            <TableRow class="bg-muted/40 hover:bg-muted/40">
               <TableHead class="pl-4">Employee</TableHead>
               <TableHead>Annual allowance</TableHead>
+              <TableHead class="w-56">Used in {{ overview?.year ?? 'this year' }}</TableHead>
               <TableHead>Status</TableHead>
               <TableHead class="pr-4 text-right" />
             </TableRow>
@@ -194,20 +233,45 @@ async function reactivate(employee: Employee) {
           <TableBody>
             <TableRow v-for="e in visible" :key="e.id">
               <TableCell class="pl-4">
-                <p class="font-medium" :class="!e.isActive && 'text-muted-foreground'">{{ e.fullName }}</p>
-                <p class="text-xs text-muted-foreground">{{ e.email }}</p>
+                <div class="flex items-center gap-3">
+                  <span
+                    :class="[
+                      'flex size-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold',
+                      e.isActive ? 'bg-teal-50 text-teal-800' : 'bg-zinc-100 text-zinc-500',
+                    ]"
+                    aria-hidden="true"
+                    >{{ initials(e.fullName) }}</span
+                  >
+                  <div class="min-w-0">
+                    <p class="font-medium" :class="!e.isActive && 'text-muted-foreground'">{{ e.fullName }}</p>
+                    <p class="text-xs text-muted-foreground">{{ e.email }}</p>
+                  </div>
+                </div>
               </TableCell>
               <TableCell class="tabular-nums">{{ e.annualAllowance }} working days</TableCell>
+              <TableCell>
+                <div v-if="usageFor(e.id)" class="space-y-1">
+                  <UsageBar
+                    :approved="usageFor(e.id)!.approvedDays"
+                    :pending="usageFor(e.id)!.pendingDays"
+                    :allowance="usageFor(e.id)!.allowance"
+                  />
+                  <p class="text-xs text-muted-foreground tabular-nums">
+                    {{ usageFor(e.id)!.approvedDays }} taken · {{ usageFor(e.id)!.remainingDays }} left
+                  </p>
+                </div>
+                <span v-else class="text-xs text-muted-foreground">—</span>
+              </TableCell>
               <TableCell>
                 <span
                   class="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium"
                   :class="
                     e.isActive
-                      ? 'border-emerald-200 bg-emerald-100 text-emerald-800'
-                      : 'border-neutral-200 bg-neutral-100 text-neutral-600'
+                      ? 'border-teal-200 bg-teal-50 text-teal-800'
+                      : 'border-zinc-200 bg-zinc-100 text-zinc-600'
                   "
                 >
-                  <span class="size-1.5 rounded-full" :class="e.isActive ? 'bg-emerald-600' : 'bg-neutral-400'" />
+                  <span class="size-1.5 rounded-full" :class="e.isActive ? 'bg-teal-600' : 'bg-zinc-400'" />
                   {{ e.isActive ? 'Active' : 'Inactive' }}
                 </span>
               </TableCell>
@@ -250,7 +314,7 @@ async function reactivate(employee: Employee) {
           </TableBody>
         </Table>
       </div>
-    </Card>
+    </section>
 
     <EmployeeFormDialog v-model:open="formOpen" :employee="editing" @saved="reload" />
 

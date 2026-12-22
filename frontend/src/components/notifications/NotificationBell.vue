@@ -23,7 +23,7 @@ const router = useRouter()
 async function open(notification: AppNotification) {
   await store.markRead(notification)
   if (notification.requestId) {
-    await router.push({ name: auth.homeRoute, query: { open: notification.requestId } })
+    await router.push({ name: auth.requestsRoute, query: { open: notification.requestId } })
   }
 }
 </script>
@@ -35,14 +35,18 @@ async function open(notification: AppNotification) {
         <Bell />
         <span
           v-if="store.unreadCount"
-          class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold text-white"
+          class="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-semibold text-white ring-2 ring-background"
         >
           {{ store.unreadCount > 9 ? '9+' : store.unreadCount }}
         </span>
       </Button>
     </DropdownMenuTrigger>
-    <DropdownMenuContent align="end" class="w-80">
-      <DropdownMenuLabel>Notifications</DropdownMenuLabel>
+    <DropdownMenuContent align="end" class="w-84 p-1.5">
+      <DropdownMenuLabel class="flex items-center justify-between py-2 text-sm"
+        >Notifications<span v-if="store.unreadCount" class="text-xs font-normal text-muted-foreground"
+          >{{ store.unreadCount }} unread</span
+        ></DropdownMenuLabel
+      >
       <DropdownMenuSeparator />
       <p v-if="!store.items.length" class="px-2 py-6 text-center text-sm text-muted-foreground">
         You're all caught up.
@@ -50,10 +54,10 @@ async function open(notification: AppNotification) {
       <DropdownMenuItem
         v-for="n in store.items"
         :key="n.id"
-        class="flex cursor-pointer items-start gap-2 py-2"
+        :class="cn('flex cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2.5', !n.read && 'bg-teal-50/70')"
         @select="open(n)"
       >
-        <span :class="cn('mt-1.5 size-2 shrink-0 rounded-full', n.read ? 'bg-transparent' : 'bg-blue-600')" />
+        <span :class="cn('mt-1.5 size-2 shrink-0 rounded-full', n.read ? 'bg-zinc-200' : 'bg-teal-600')" />
         <span class="grid gap-0.5">
           <span :class="cn('text-sm leading-snug', !n.read && 'font-medium')">{{ n.message }}</span>
           <span class="text-xs text-muted-foreground">{{ timeAgo(n.createdAt) }}</span>
@@ -62,7 +66,7 @@ async function open(notification: AppNotification) {
       <template v-if="store.unreadCount">
         <DropdownMenuSeparator />
         <!-- A menu item, so it is reachable with the arrow keys; the menu stays open to show the result. -->
-        <DropdownMenuItem class="justify-center text-primary" @select.prevent="store.markAllRead()">
+        <DropdownMenuItem class="justify-center font-medium text-teal-700" @select.prevent="store.markAllRead()">
           <CheckCheck /> Mark all as read
         </DropdownMenuItem>
       </template>

@@ -227,3 +227,29 @@ export interface FieldError {
 export interface ApiErrorBody {
   error: { code: ErrorCode; message: string; details?: { fields?: FieldError[] } & Record<string, unknown> }
 }
+
+/** Validator overview (GET /stats/overview). */
+export interface MonthUsage {
+  month: number
+  approvedDays: number
+  pendingDays: number
+}
+
+export interface PersonUsage {
+  userId: string
+  fullName: string
+  allowance: number
+  approvedDays: number
+  pendingDays: number
+  remainingDays: number
+}
+
+export interface Overview {
+  year: number
+  today: IsoDate
+  pendingCount: number
+  oldestPendingSubmittedAt: string | null
+  offToday: { userId: string; userName: string; endDate: IsoDate }[]
+  months: MonthUsage[]
+  people: PersonUsage[]
+}

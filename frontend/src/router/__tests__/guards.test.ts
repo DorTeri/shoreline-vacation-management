@@ -47,12 +47,13 @@ describe('router guards', () => {
     expect(router.currentRoute.value.query.redirect).toBe('/review?status=APPROVED')
   })
 
-  it('keeps requesters out of the review page', async () => {
+  it('keeps requesters out of the review and overview pages', async () => {
     expect(await visit('/review', Role.REQUESTER)).toBe('/my-requests')
+    expect(await visit('/overview', Role.REQUESTER)).toBe('/my-requests')
   })
 
   it('keeps validators out of "my requests"', async () => {
-    expect(await visit('/my-requests', Role.VALIDATOR)).toBe('/review')
+    expect(await visit('/my-requests', Role.VALIDATOR)).toBe('/overview')
   })
 
   it('opens employee management to validators only', async () => {
@@ -66,7 +67,7 @@ describe('router guards', () => {
   })
 
   it('sends a signed-in user away from the login page to their home', async () => {
-    expect(await visit('/login', Role.VALIDATOR)).toBe('/review')
+    expect(await visit('/login', Role.VALIDATOR)).toBe('/overview')
     expect(await visit('/', Role.REQUESTER)).toBe('/my-requests')
   })
 })

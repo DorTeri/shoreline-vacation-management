@@ -1,27 +1,32 @@
 <script setup lang="ts">
-import { ChevronLeft, ChevronRight, Download } from '@lucide/vue'
+import { MousePointerClick, ChevronLeft, ChevronRight, Download } from '@lucide/vue'
+import { useMediaQuery } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { requestsApi, usersApi } from '@/api'
 import { toApiError } from '@/api/http'
+import PageHeader from '@/components/common/PageHeader.vue'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import SortableHead from '@/components/SortableHead.vue'
+import RequestDetail from '@/components/requests/RequestDetail.vue'
 import RequestDetailDialog from '@/components/requests/RequestDetailDialog.vue'
 import StatusBadge from '@/components/requests/StatusBadge.vue'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { useDeepLinkDialog } from '@/composables/useDeepLinkDialog'
 import { formatRange, formatTimestampDate, today } from '@/lib/dates'
 import { isUuid, queryPage, queryString } from '@/lib/query'
+import { initials } from '@/lib/people'
 import { plural } from '@/lib/plural'
 import { DEFAULT_SORT, isSortField, nextSort } from '@/lib/sorting'
 import { ALL, isRequestStatus, STATUS_META, STATUSES, type StatusFilter } from '@/lib/status'
 import { useNotificationsStore } from '@/stores/notifications'
+import { useSummaryStore } from '@/stores/summary'
 import {
   RequestStatus,
   Role,
@@ -117,6 +122,14 @@ watch(result, (r) => {
 const users = ref<User[]>([])
 const exporting = ref(false)
 const { isOpen: detailOpen, id: detailId, show: openDetail } = useDeepLinkDialog()
+const summary = useSummaryStore()
+// Wide screens show the request beside the table; smaller ones open it in a dialog.
+const wide = useMediaQuery('(min-width: 1280px)')
+const dialogOpen = computed({
+  get: () => detailOpen.value && !wide.value,
+  set: (value: boolean) => (detailOpen.value = value),
+})
+const isSelected = (id: string) => wide.value && detailOpen.value && detailId.value === id
 
 usersApi
   .list(Role.REQUESTER)
@@ -144,127 +157,178 @@ async function exportCsv() {
 
 <template>
   <div class="space-y-6">
-    <div class="flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 class="text-2xl font-semibold tracking-tight">Review requests</h1>
-        <p class="text-sm text-muted-foreground">Approve or reject the team's vacation requests.</p>
-      </div>
+    <PageHeader title="Review requests" description="Approve or reject the team's vacation requests.">
       <Button variant="outline" :disabled="exporting" @click="exportCsv"
         ><Download /> {{ exporting ? 'Exporting…' : 'Export CSV' }}</Button
       >
+    </PageHeader>
+
+    <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <section class="overflow-hidden rounded-xl border bg-card" aria-label="Requests">
+        <div class="flex flex-wrap items-center gap-2 border-b p-3">
+          <div class="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
+            <Tabs v-model="status">
+              <TabsList>
+                <TabsTrigger :value="ALL">All</TabsTrigger>
+                <TabsTrigger v-for="s in STATUSES" :key="s" :value="s">
+                  {{ STATUS_META[s].label }}
+                  <span
+                    v-if="s === RequestStatus.PENDING && summary.pendingCount"
+                    class="ml-1 rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-800 tabular-nums"
+                    >{{ summary.pendingCount }}</span
+                  >
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
+          <Select v-model="userId">
+            <SelectTrigger class="w-full sm:w-48" aria-label="Filter by employee"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem :value="ALL">All employees</SelectItem>
+              <SelectItem v-for="u in users" :key="u.id" :value="u.id">{{ u.fullName }}</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select v-model="sortOption">
+            <SelectTrigger class="w-full md:hidden" aria-label="Sort by"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="o in SORT_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</SelectItem>
+            </SelectContent>
+          </Select>
+          <span v-if="result" class="ml-auto text-sm text-muted-foreground">{{ plural(result.total, 'request') }}</span>
+        </div>
+
+        <div v-if="error" class="p-4"><ErrorAlert :message="error.message" @retry="reload" /></div>
+        <div v-else-if="!result" class="space-y-3 p-4"><Skeleton v-for="i in 5" :key="i" class="h-8 w-full" /></div>
+        <p v-else-if="result.items.length === 0" class="py-12 text-center text-sm text-muted-foreground">
+          No requests match these filters.
+        </p>
+        <div v-else :class="loading ? 'opacity-60 transition-opacity' : ''">
+          <!-- Phones: one card per request; Review opens the dialog with Approve / Reject. -->
+          <ul class="divide-y md:hidden">
+            <li v-for="r in result.items" :key="r.id" class="flex items-start justify-between gap-3 p-4">
+              <div class="min-w-0 space-y-1 text-sm">
+                <p class="font-semibold">{{ r.user?.fullName }}</p>
+                <p>
+                  {{ formatRange(r.startDate, r.endDate) }}
+                  <span class="text-muted-foreground">· {{ plural(r.workingDays, 'day') }}</span>
+                </p>
+                <p v-if="r.reason" class="truncate text-muted-foreground">{{ r.reason }}</p>
+                <StatusBadge :status="r.status" />
+              </div>
+              <Button
+                size="sm"
+                :variant="r.status === RequestStatus.PENDING ? 'default' : 'outline'"
+                @click="openDetail(r.id)"
+              >
+                {{ r.status === RequestStatus.PENDING ? 'Review' : 'View' }}
+              </Button>
+            </li>
+          </ul>
+
+          <Table class="hidden md:table">
+            <TableHeader>
+              <TableRow class="bg-muted/40 hover:bg-muted/40">
+                <SortableHead class="pl-4" field="employee" label="Employee" :current="sort" @sort="sortBy" />
+                <SortableHead field="startDate" label="Dates" :current="sort" @sort="sortBy" />
+                <TableHead>Days</TableHead>
+                <TableHead class="xl:hidden 2xl:table-cell">Reason</TableHead>
+                <SortableHead field="status" label="Status" :current="sort" @sort="sortBy" />
+                <SortableHead field="createdAt" label="Submitted" :current="sort" @sort="sortBy" />
+                <TableHead class="pr-4 text-right"><span class="sr-only">Actions</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow
+                v-for="r in result.items"
+                :key="r.id"
+                :class="[
+                  'cursor-pointer',
+                  isSelected(r.id) && 'bg-teal-50/70 shadow-[inset_3px_0_0_var(--color-teal-700)] hover:bg-teal-50/70',
+                ]"
+                :aria-selected="isSelected(r.id) || undefined"
+                @click="openDetail(r.id)"
+              >
+                <TableCell class="pl-4">
+                  <div class="flex items-center gap-3">
+                    <span
+                      class="flex size-8 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-[11px] font-semibold text-zinc-700 xl:hidden 2xl:flex"
+                      aria-hidden="true"
+                      >{{ initials(r.user?.fullName) }}</span
+                    >
+                    <div class="min-w-0">
+                      <p class="truncate font-semibold">{{ r.user?.fullName }}</p>
+                      <p class="truncate text-xs text-muted-foreground">{{ r.user?.email }}</p>
+                    </div>
+                  </div>
+                </TableCell>
+                <TableCell class="whitespace-nowrap">{{ formatRange(r.startDate, r.endDate) }}</TableCell>
+                <TableCell class="tabular-nums">{{ r.workingDays }}</TableCell>
+                <TableCell class="max-w-44 truncate text-muted-foreground xl:hidden 2xl:table-cell">{{
+                  r.reason ?? '—'
+                }}</TableCell>
+                <TableCell><StatusBadge :status="r.status" /></TableCell>
+                <TableCell class="whitespace-nowrap text-muted-foreground">{{
+                  formatTimestampDate(r.createdAt)
+                }}</TableCell>
+                <TableCell class="pr-4 text-right">
+                  <Button
+                    size="sm"
+                    :variant="r.status === RequestStatus.PENDING ? 'default' : 'ghost'"
+                    @click.stop="openDetail(r.id)"
+                  >
+                    {{ r.status === RequestStatus.PENDING ? 'Review' : 'View' }}
+                  </Button>
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </div>
+
+        <div v-if="result && result.totalPages > 1" class="flex items-center justify-end gap-2 border-t p-3 text-sm">
+          <span class="text-muted-foreground">Page {{ result.page }} of {{ result.totalPages }}</span>
+          <Button
+            size="icon-sm"
+            variant="outline"
+            aria-label="Previous page"
+            :disabled="page <= 1"
+            @click="updateQuery({ page: String(page - 1) })"
+            ><ChevronLeft
+          /></Button>
+          <Button
+            size="icon-sm"
+            variant="outline"
+            aria-label="Next page"
+            :disabled="page >= result.totalPages"
+            @click="updateQuery({ page: String(page + 1) })"
+            ><ChevronRight
+          /></Button>
+        </div>
+      </section>
+
+      <aside
+        v-if="wide"
+        class="sticky top-8 max-h-[calc(100dvh-4rem)] overflow-y-auto rounded-xl border bg-card p-5"
+        aria-label="Request details"
+      >
+        <RequestDetail
+          v-if="detailOpen && detailId"
+          :request-id="detailId"
+          variant="panel"
+          @changed="reload"
+          @close="detailOpen = false"
+        />
+        <div v-else class="flex flex-col items-center gap-3 py-16 text-center">
+          <span class="flex size-12 items-center justify-center rounded-full bg-teal-50 text-teal-700"
+            ><MousePointerClick class="size-5"
+          /></span>
+          <p class="font-semibold">Select a request</p>
+          <p class="max-w-60 text-sm text-muted-foreground">
+            Its dates, the employee's balance, who else is off and the history appear here.
+          </p>
+        </div>
+      </aside>
     </div>
 
-    <Card class="gap-0 p-0">
-      <div class="flex flex-wrap items-center gap-3 border-b p-3">
-        <Select v-model="status">
-          <SelectTrigger class="w-full sm:w-44" aria-label="Filter by status"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem :value="ALL">All statuses</SelectItem>
-            <SelectItem v-for="s in STATUSES" :key="s" :value="s">{{ STATUS_META[s].label }}</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select v-model="userId">
-          <SelectTrigger class="w-full sm:w-52" aria-label="Filter by employee"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem :value="ALL">All employees</SelectItem>
-            <SelectItem v-for="u in users" :key="u.id" :value="u.id">{{ u.fullName }}</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select v-model="sortOption">
-          <SelectTrigger class="w-full md:hidden" aria-label="Sort by"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem v-for="o in SORT_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</SelectItem>
-          </SelectContent>
-        </Select>
-        <span v-if="result" class="ml-auto text-sm text-muted-foreground">{{ plural(result.total, 'request') }}</span>
-      </div>
-
-      <div v-if="error" class="p-4"><ErrorAlert :message="error.message" @retry="reload" /></div>
-      <div v-else-if="!result" class="space-y-3 p-4"><Skeleton v-for="i in 5" :key="i" class="h-6 w-full" /></div>
-      <p v-else-if="result.items.length === 0" class="py-10 text-center text-sm text-muted-foreground">
-        No requests match these filters.
-      </p>
-      <div v-else :class="loading ? 'opacity-60' : ''">
-        <!-- Phones: one card per request; Review opens the dialog with Approve / Reject. -->
-        <ul class="divide-y md:hidden">
-          <li v-for="r in result.items" :key="r.id" class="flex items-start justify-between gap-3 p-4">
-            <div class="min-w-0 space-y-1 text-sm">
-              <p class="font-medium">{{ r.user?.fullName }}</p>
-              <p>
-                {{ formatRange(r.startDate, r.endDate) }}
-                <span class="text-muted-foreground">· {{ plural(r.workingDays, 'working day') }}</span>
-              </p>
-              <p v-if="r.reason" class="truncate text-muted-foreground">{{ r.reason }}</p>
-              <StatusBadge :status="r.status" />
-            </div>
-            <Button
-              size="sm"
-              :variant="r.status === RequestStatus.PENDING ? 'default' : 'outline'"
-              @click="openDetail(r.id)"
-            >
-              {{ r.status === RequestStatus.PENDING ? 'Review' : 'View' }}
-            </Button>
-          </li>
-        </ul>
-
-        <Table class="hidden md:table">
-          <TableHeader>
-            <TableRow>
-              <SortableHead class="pl-4" field="employee" label="Employee" :current="sort" @sort="sortBy" />
-              <SortableHead field="startDate" label="Dates" :current="sort" @sort="sortBy" />
-              <TableHead>Working days</TableHead>
-              <TableHead>Reason</TableHead>
-              <SortableHead field="status" label="Status" :current="sort" @sort="sortBy" />
-              <SortableHead field="createdAt" label="Submitted" :current="sort" @sort="sortBy" />
-              <TableHead class="pr-4 text-right" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            <TableRow v-for="r in result.items" :key="r.id" class="cursor-pointer" @click="openDetail(r.id)">
-              <TableCell class="pl-4">
-                <p class="font-medium">{{ r.user?.fullName }}</p>
-                <p class="text-xs text-muted-foreground">{{ r.user?.email }}</p>
-              </TableCell>
-              <TableCell>{{ formatRange(r.startDate, r.endDate) }}</TableCell>
-              <TableCell class="tabular-nums">{{ r.workingDays }}</TableCell>
-              <TableCell class="max-w-48 truncate text-muted-foreground">{{ r.reason ?? '—' }}</TableCell>
-              <TableCell><StatusBadge :status="r.status" /></TableCell>
-              <TableCell class="text-muted-foreground">{{ formatTimestampDate(r.createdAt) }}</TableCell>
-              <TableCell class="pr-4 text-right">
-                <Button
-                  size="sm"
-                  :variant="r.status === RequestStatus.PENDING ? 'default' : 'ghost'"
-                  @click.stop="openDetail(r.id)"
-                >
-                  {{ r.status === RequestStatus.PENDING ? 'Review' : 'View' }}
-                </Button>
-              </TableCell>
-            </TableRow>
-          </TableBody>
-        </Table>
-      </div>
-
-      <div v-if="result && result.totalPages > 1" class="flex items-center justify-end gap-2 border-t p-3 text-sm">
-        <span class="text-muted-foreground">Page {{ result.page }} of {{ result.totalPages }}</span>
-        <Button
-          size="icon-sm"
-          variant="outline"
-          aria-label="Previous page"
-          :disabled="page <= 1"
-          @click="updateQuery({ page: String(page - 1) })"
-          ><ChevronLeft
-        /></Button>
-        <Button
-          size="icon-sm"
-          variant="outline"
-          aria-label="Next page"
-          :disabled="page >= result.totalPages"
-          @click="updateQuery({ page: String(page + 1) })"
-          ><ChevronRight
-        /></Button>
-      </div>
-    </Card>
-
-    <RequestDetailDialog v-model:open="detailOpen" :request-id="detailId" @changed="reload" />
+    <RequestDetailDialog v-model:open="dialogOpen" :request-id="detailId" @changed="reload" />
   </div>
 </template>

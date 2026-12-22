@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { Plus } from '@lucide/vue'
+import { CalendarClock, Plus } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { requestsApi, usersApi } from '@/api'
 import { toApiError } from '@/api/http'
+import PageHeader from '@/components/common/PageHeader.vue'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import SortableHead from '@/components/SortableHead.vue'
 import BalanceCard from '@/components/requests/BalanceCard.vue'
@@ -21,18 +22,19 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { useDeepLinkDialog } from '@/composables/useDeepLinkDialog'
-import { formatRange, formatTimestampDate, today } from '@/lib/dates'
+import { daysBetween, monthlyUsage, nextTimeOff } from '@/lib/analytics'
+import { formatLongDate, formatRange, formatTimestampDate, today } from '@/lib/dates'
 import { plural } from '@/lib/plural'
 import { DEFAULT_SORT, nextSort, sortRequests } from '@/lib/sorting'
 import { ALL, STATUS_META, STATUSES, type StatusFilter } from '@/lib/status'
 import { useNotificationsStore } from '@/stores/notifications'
+import { useSummaryStore } from '@/stores/summary'
 import { RequestStatus, type RequestSort, type RequestSortField, type VacationRequest } from '@/types/api'
 
 const tab = ref<StatusFilter>(ALL)
@@ -60,8 +62,9 @@ watch(
 )
 void loadRequests()
 
-/** After a change: the list and the balance both move. */
-const load = () => Promise.all([loadRequests(), loadBalance()])
+/** After a change: the list, the balance and the sidebar's balance all move. */
+const summary = useSummaryStore()
+const load = () => Promise.all([loadRequests(), loadBalance(), summary.refresh()])
 // A decision on one of my requests arrives as a notification: refresh the list and the balance with it.
 const notifications = useNotificationsStore()
 watch(() => notifications.arrivals, load)
@@ -94,6 +97,32 @@ const visible = computed(() =>
     sort.value,
   ),
 )
+
+// ---------- Next time off and days per month ----------
+const todayDate = today()
+const upcoming = computed(() => (requests.value ? nextTimeOff(requests.value, todayDate) : null))
+const countdown = computed(() => {
+  if (!upcoming.value) return null
+  const days = daysBetween(todayDate, upcoming.value.startDate)
+  return days <= 0 ? 'Enjoy it: you are off now' : days === 1 ? 'Starts tomorrow' : `Starts in ${days} days`
+})
+const MONTH_LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+]
+const months = computed(() => monthlyUsage(requests.value ?? [], balanceYear.value))
+const monthMax = computed(() => Math.max(...months.value.map((m) => m.approvedDays + m.pendingDays), 1))
 
 function openCreate() {
   editing.value = null
@@ -143,13 +172,9 @@ async function confirmCancel() {
 
 <template>
   <div class="space-y-6">
-    <div class="flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 class="text-2xl font-semibold tracking-tight">My requests</h1>
-        <p class="text-sm text-muted-foreground">Submit time off and follow its status.</p>
-      </div>
-      <Button @click="openCreate"><Plus /> New request</Button>
-    </div>
+    <PageHeader title="My requests" description="Plan time off and follow where each request stands.">
+      <Button class="hidden sm:inline-flex" @click="openCreate"><Plus /> New request</Button>
+    </PageHeader>
 
     <div class="grid gap-4 md:grid-cols-3">
       <BalanceCard
@@ -159,19 +184,70 @@ async function confirmCancel() {
         :error="balanceError?.message"
         @retry="loadBalance"
       />
-      <Card class="flex flex-col justify-center gap-1 p-6 md:col-span-2">
-        <p class="text-sm text-muted-foreground">Status overview</p>
-        <div class="flex flex-wrap gap-6">
-          <div v-for="s in STATUSES" :key="s">
-            <p class="text-2xl font-semibold tabular-nums">{{ counts[s] }}</p>
-            <p class="text-xs text-muted-foreground">{{ STATUS_META[s].label }}</p>
+      <section class="flex flex-col rounded-xl border bg-card p-5" aria-labelledby="next-off">
+        <h2 id="next-off" class="text-sm font-semibold">Next time off</h2>
+        <Skeleton v-if="requests === null" class="mt-4 h-20 w-full" />
+        <div v-else-if="upcoming" class="mt-4 flex flex-1 flex-col justify-between gap-3">
+          <div>
+            <p class="text-2xl font-bold tracking-tight">{{ countdown }}</p>
+            <p class="mt-1 text-sm text-muted-foreground">
+              {{ formatLongDate(upcoming.startDate) }}
+              <template v-if="upcoming.endDate !== upcoming.startDate">
+                to {{ formatLongDate(upcoming.endDate) }}</template
+              >
+            </p>
+          </div>
+          <div class="flex items-center gap-2">
+            <StatusBadge :status="upcoming.status" />
+            <span class="text-sm text-muted-foreground">{{ plural(upcoming.workingDays, 'vacation day') }}</span>
+            <button class="ml-auto text-sm font-medium text-teal-700 hover:underline" @click="openDetail(upcoming.id)">
+              Details
+            </button>
           </div>
         </div>
-      </Card>
+        <div v-else class="mt-4 flex flex-1 flex-col items-start justify-center gap-3">
+          <p class="flex items-center gap-2 text-sm text-muted-foreground">
+            <CalendarClock class="size-4" /> Nothing planned yet.
+          </p>
+          <Button size="sm" variant="outline" @click="openCreate">Plan some time off</Button>
+        </div>
+      </section>
+      <section class="hidden flex-col rounded-xl border bg-card p-5 sm:flex" aria-labelledby="per-month">
+        <h2 id="per-month" class="text-sm font-semibold">Days per month · {{ balanceYear }}</h2>
+        <Skeleton v-if="requests === null" class="mt-4 h-24 w-full" />
+        <div v-else class="mt-4 flex flex-1 flex-col justify-end">
+          <div class="flex h-20 items-end gap-1">
+            <div
+              v-for="m in months"
+              :key="m.month"
+              class="flex h-full flex-1 flex-col justify-end"
+              :title="`${MONTH_NAMES[m.month - 1]}: ${m.approvedDays} approved, ${m.pendingDays} pending`"
+            >
+              <span class="sr-only"
+                >{{ MONTH_NAMES[m.month - 1] }}: {{ m.approvedDays }} approved, {{ m.pendingDays }} pending</span
+              >
+              <span
+                v-if="m.pendingDays"
+                class="rounded-t-sm bg-amber-400 transition-[height] duration-500"
+                :style="{ height: `${(m.pendingDays / monthMax) * 100}%` }"
+                aria-hidden="true"
+              />
+              <span
+                :class="['bg-teal-700 transition-[height] duration-500', !m.pendingDays && 'rounded-t-sm']"
+                :style="{ height: `${(m.approvedDays / monthMax) * 100}%`, minHeight: '2px' }"
+                aria-hidden="true"
+              />
+            </div>
+          </div>
+          <div class="mt-1.5 flex gap-1 text-center text-[10px] text-muted-foreground" aria-hidden="true">
+            <span v-for="(l, i) in MONTH_LETTERS" :key="i" class="flex-1">{{ l }}</span>
+          </div>
+        </div>
+      </section>
     </div>
 
-    <Card class="gap-0 p-0">
-      <div class="overflow-x-auto border-b p-3">
+    <section class="overflow-hidden rounded-xl border bg-card" aria-label="Your requests">
+      <div class="overflow-x-auto border-b p-3 [scrollbar-width:none]">
         <Tabs v-model="tab">
           <TabsList>
             <TabsTrigger :value="ALL">All ({{ counts.ALL }})</TabsTrigger>
@@ -188,7 +264,7 @@ async function confirmCancel() {
       </div>
       <p v-else-if="visible.length === 0" class="py-10 text-center text-sm text-muted-foreground">
         No requests here yet.
-        <button class="text-primary hover:underline" @click="openCreate">Plan some time off</button>.
+        <button class="font-medium text-teal-700 hover:underline" @click="openCreate">Plan some time off</button>.
       </p>
       <template v-else>
         <div class="border-b p-3 md:hidden">
@@ -219,7 +295,7 @@ async function confirmCancel() {
 
         <Table class="hidden md:table">
           <TableHeader>
-            <TableRow>
+            <TableRow class="bg-muted/40 hover:bg-muted/40">
               <SortableHead class="pl-4" field="startDate" label="Dates" :current="sort" @sort="sortBy" />
               <TableHead>Working days</TableHead>
               <TableHead>Reason</TableHead>
@@ -251,7 +327,15 @@ async function confirmCancel() {
           </TableBody>
         </Table>
       </template>
-    </Card>
+    </section>
+
+    <!-- Phones: the main action stays one thumb away, above the bottom navigation. -->
+    <Button
+      class="fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-full shadow-lg shadow-teal-900/25 sm:hidden"
+      aria-label="New request"
+      @click="openCreate"
+      ><Plus class="size-6"
+    /></Button>
 
     <RequestFormDialog v-model:open="formOpen" :request="editing" @saved="load" />
     <RequestDetailDialog v-model:open="detailOpen" :request-id="detailId" />

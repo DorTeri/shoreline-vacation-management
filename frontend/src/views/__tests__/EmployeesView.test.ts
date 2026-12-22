@@ -11,6 +11,17 @@ import EmployeesView from '../EmployeesView.vue'
 
 vi.mock('@/api', () => ({
   employeesApi: { list: vi.fn(), create: vi.fn(), update: vi.fn(), deactivate: vi.fn(), reactivate: vi.fn() },
+  statsApi: {
+    overview: vi.fn().mockResolvedValue({
+      year: 2027,
+      today: '2027-03-10',
+      pendingCount: 0,
+      oldestPendingSubmittedAt: null,
+      offToday: [],
+      months: [],
+      people: [],
+    }),
+  },
 }))
 vi.mock('vue-sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 

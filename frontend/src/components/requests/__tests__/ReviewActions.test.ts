@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { requestsApi } from '@/api'
 import ReviewActions from '../ReviewActions.vue'
@@ -11,6 +12,7 @@ const button = (wrapper: ReturnType<typeof mount>, label: string) =>
 
 describe('ReviewActions', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     vi.mocked(requestsApi.reject).mockReset()
     vi.mocked(requestsApi.approve).mockReset()
   })

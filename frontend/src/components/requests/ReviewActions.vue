@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { reviewCommentError } from '@/lib/validation'
+import { useSummaryStore } from '@/stores/summary'
 import { COMMENT_MAX_LENGTH, type ReviewDecision, type VacationRequest } from '@/types/api'
 
 /** Approve / reject a pending request. Used in the review page and directly in the calendar. */
@@ -18,6 +19,7 @@ const commentId = useId()
 const comment = ref('')
 const error = ref<string | null>(null)
 const busy = ref<ReviewDecision | null>(null)
+const summary = useSummaryStore()
 
 async function review(decision: ReviewDecision) {
   error.value = reviewCommentError(decision, comment.value) ?? null
@@ -32,6 +34,7 @@ async function review(decision: ReviewDecision) {
       description: props.employee ? `${props.employee} has been notified.` : undefined,
     })
     comment.value = ''
+    void summary.refresh()
     emit('reviewed', result)
   } catch (e) {
     error.value = toApiError(e).message
@@ -42,7 +45,7 @@ async function review(decision: ReviewDecision) {
 </script>
 
 <template>
-  <div class="grid gap-2 rounded-lg border p-3">
+  <div class="grid gap-2 rounded-xl border bg-muted/40 p-3">
     <Label :for="commentId">Comment <span class="font-normal text-muted-foreground">(required to reject)</span></Label>
     <Textarea
       :id="commentId"
@@ -53,11 +56,16 @@ async function review(decision: ReviewDecision) {
       :aria-invalid="!!error"
     />
     <p v-if="error" class="text-xs text-destructive" role="alert">{{ error }}</p>
-    <div class="flex justify-end gap-2">
-      <Button variant="destructive" :disabled="!!busy" @click="review('reject')">
+    <div class="flex gap-2">
+      <Button
+        variant="outline"
+        class="flex-1 border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+        :disabled="!!busy"
+        @click="review('reject')"
+      >
         <X /> {{ busy === 'reject' ? 'Rejecting…' : 'Reject' }}
       </Button>
-      <Button class="bg-emerald-600 text-white hover:bg-emerald-700" :disabled="!!busy" @click="review('approve')">
+      <Button class="flex-[2]" :disabled="!!busy" @click="review('approve')">
         <Check /> {{ busy === 'approve' ? 'Approving…' : 'Approve' }}
       </Button>
     </div>

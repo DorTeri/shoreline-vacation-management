@@ -28,7 +28,7 @@ watch(
 
 <template>
   <div class="space-y-3">
-    <div class="overflow-hidden rounded-lg border bg-background">
+    <div class="overflow-hidden rounded-xl border bg-card">
       <div class="grid grid-cols-7 border-b bg-muted/50 text-xs font-medium text-muted-foreground">
         <div v-for="d in WEEKDAYS" :key="d" class="px-1 py-2 text-center sm:px-2 sm:text-left">{{ d }}</div>
       </div>
@@ -39,6 +39,7 @@ watch(
           :class="
             cn(
               'relative min-h-14 space-y-1 border-r p-1 last:border-r-0 sm:min-h-28 sm:p-1.5',
+              isBusy(day) && day.inMonth && 'bg-rose-50/40',
               !day.inMonth && 'bg-muted/40 text-muted-foreground',
               day.isWeekend && day.inMonth && 'bg-muted/20',
             )
@@ -49,7 +50,7 @@ watch(
               :class="
                 cn(
                   'flex size-6 items-center justify-center rounded-full text-xs',
-                  day.isToday && 'bg-primary font-semibold text-primary-foreground',
+                  day.isToday && 'bg-teal-700 font-semibold text-white',
                 )
               "
               :aria-current="day.isToday ? 'date' : undefined"
@@ -58,7 +59,7 @@ watch(
             </span>
             <span
               v-if="isBusy(day)"
-              class="hidden items-center gap-0.5 text-[10px] font-medium text-orange-600 sm:flex"
+              class="hidden items-center gap-0.5 text-[10px] font-medium text-rose-600 sm:flex"
               :title="`${day.entries.length} people off`"
             >
               <Flame class="size-3" />{{ day.entries.length }}
@@ -109,7 +110,7 @@ watch(
       </div>
     </div>
 
-    <section class="rounded-lg border bg-background p-3 sm:hidden" aria-live="polite">
+    <section class="rounded-xl border bg-card p-3 sm:hidden" aria-live="polite">
       <template v-if="selectedDay">
         <h3 class="mb-2 text-sm font-medium">{{ formatLongDate(selectedDay.date) }}</h3>
         <div v-if="selectedDay.entries.length" class="space-y-1">

@@ -1,7 +1,7 @@
-import { addDays, isWeekend, startOfMonth, startOfWeek, today as todayFn } from '@/lib/dates'
+import { addDays, addMonths, isWeekend, startOfMonth, startOfWeek, today as todayFn } from '@/lib/dates'
 import { RequestStatus, type CalendarEntry, type IsoDate } from '@/types/api'
 
-export type CalendarViewMode = 'month' | 'week'
+export type CalendarViewMode = 'month' | 'week' | 'timeline'
 
 export interface CalendarDay {
   date: IsoDate
@@ -38,6 +38,12 @@ export function monthRange(anyDayInMonth: IsoDate): { from: IsoDate; to: IsoDate
   return { from, to: addDays(from, 41) }
 }
 
+/** The calendar month itself, first to last day: the timeline view. */
+export function monthDaysRange(anyDayInMonth: IsoDate): { from: IsoDate; to: IsoDate } {
+  const from = startOfMonth(anyDayInMonth)
+  return { from, to: addDays(addMonths(from, 1), -1) }
+}
+
 export function weekRange(anyDay: IsoDate): { from: IsoDate; to: IsoDate } {
   const from = startOfWeek(anyDay)
   return { from, to: addDays(from, 6) }
@@ -64,3 +70,52 @@ export function buildWeekGrid(anyDay: IsoDate, entries: CalendarEntry[], today: 
 /** Feature "team conflicts": a day is busy when at least this many people are off. */
 export const BUSY_THRESHOLD = 3
 export const isBusy = (day: CalendarDay) => !day.isWeekend && day.entries.length >= BUSY_THRESHOLD
+
+export interface TimelineBar {
+  entry: CalendarEntry
+  /** 1-based column of the first day shown, and how many days it covers within the month. */
+  start: number
+  span: number
+  /** The vacation goes on before or after this month. */
+  continuesBefore: boolean
+  continuesAfter: boolean
+}
+
+export interface TimelineRow {
+  userId: string
+  userName: string
+  isMine: boolean
+  bars: TimelineBar[]
+}
+
+/** The month as one row per person who is off in it (you first, then by name), with a bar per vacation. */
+export function buildTimeline(anyDayInMonth: IsoDate, entries: CalendarEntry[], today: IsoDate = todayFn()) {
+  const { from, to } = monthDaysRange(anyDayInMonth)
+  const count = Number(to.slice(8, 10))
+  const days = Array.from({ length: count }, (_, i) => makeDay(addDays(from, i), [], today))
+  const rows = new Map<string, TimelineRow>()
+  for (const entry of entries) {
+    if (entry.endDate < from || entry.startDate > to) continue
+    const first = entry.startDate < from ? from : entry.startDate
+    const last = entry.endDate > to ? to : entry.endDate
+    const start = Number(first.slice(8, 10))
+    const row = rows.get(entry.userId) ?? {
+      userId: entry.userId,
+      userName: entry.userName,
+      isMine: entry.isMine,
+      bars: [],
+    }
+    row.bars.push({
+      entry,
+      start,
+      span: Number(last.slice(8, 10)) - start + 1,
+      continuesBefore: entry.startDate < from,
+      continuesAfter: entry.endDate > to,
+    })
+    rows.set(entry.userId, row)
+  }
+  const sorted = [...rows.values()].sort((a, b) =>
+    a.isMine === b.isMine ? a.userName.localeCompare(b.userName) : a.isMine ? -1 : 1,
+  )
+  return { days, rows: sorted }
+}
