@@ -1,0 +1,6 @@
+dist/
+node_modules/
+src/generated/
+package-lock.json
+# Hand-aligned OpenAPI spec: kept as written for readability.
+src/root.yaml

@@ -9,6 +9,9 @@
     "build": "cef-build",
     "build:full": "cef-build --full",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "db:create": "tsx src/database/scripts/createDatabase.ts",
     "db:migrate": "tsx src/database/scripts/migrate.ts",
     "db:migrate:revert": "tsx src/database/scripts/migrate.ts --revert",
@@ -31,13 +34,18 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/aws-lambda": "^8.10.166",
     "@types/js-yaml": "^4.0.9",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "prettier": "^3.10.3",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",
+    "typescript-eslint": "^8.77.0",
     "vitest": "^5.1.2"
   },
   "private": true,
