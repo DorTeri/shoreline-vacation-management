@@ -33,7 +33,7 @@ export function createDispatcher(options: { yamlPath: string }) {
 			if (!route?.handler) throw new NotFoundError("Route");
 
 			const container = await getContainer();
-			event.auth = authenticate(event, policyFor(policies, route.method, route.path), container.auth);
+			event.auth = await authenticate(event, policyFor(policies, route.method, route.path), container.auth);
 
 			const handler = resolveHandlerRef(route.handler) as RouteHandler | undefined;
 			if (!handler) throw new Error(`Handler "${route.handler}" is not registered (run npm run codegen).`);

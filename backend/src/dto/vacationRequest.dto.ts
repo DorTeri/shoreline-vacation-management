@@ -6,8 +6,11 @@ import { isoDateSchema, optionalTextSchema, uuidSchema } from "./validation";
 
 // ---------- Request DTOs (input) ----------
 
-/** Create and edit share one shape. Date *rules* (order, past, overlap) live in the domain, not here. */
-export const vacationRequestInputSchema = z.object({
+/**
+ * Create and edit share one shape. Date *rules* (order, past, overlap) live in the domain, not here.
+ * Request bodies are strict: an unknown field (e.g. `status`) is a 400, not silently ignored.
+ */
+export const vacationRequestInputSchema = z.strictObject({
 	startDate: isoDateSchema,
 	endDate: isoDateSchema,
 	reason: optionalTextSchema(500),
@@ -15,7 +18,7 @@ export const vacationRequestInputSchema = z.object({
 export type VacationRequestInput = z.output<typeof vacationRequestInputSchema>;
 
 /** The comment is optional here on purpose: "required to reject" is business rule 5, enforced by the domain. */
-export const reviewInputSchema = z.object({ comment: optionalTextSchema(500) });
+export const reviewInputSchema = z.strictObject({ comment: optionalTextSchema(500) });
 export type ReviewInput = z.output<typeof reviewInputSchema>;
 
 export const idParamSchema = z.object({ id: uuidSchema });

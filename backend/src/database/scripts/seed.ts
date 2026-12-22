@@ -4,6 +4,7 @@ import { DataSource } from "typeorm";
 import { getEnv } from "../../config/env";
 import { addDays, todayIn } from "../../domain/dates";
 import { HistoryAction, NotificationType, RequestStatus, Role } from "../../domain/enums";
+import { BCRYPT_ROUNDS } from "../../services/AuthService";
 import { createDataSource } from "../data-source";
 import { NotificationEntity, RequestHistoryEntity, UserEntity, VacationRequestEntity } from "../entities";
 
@@ -26,7 +27,7 @@ type Key = (typeof USERS)[number]["key"];
 export async function seed(ds: DataSource): Promise<void> {
 	const today = todayIn(getEnv().APP_TIMEZONE);
 	const d = (offset: number) => addDays(today, offset);
-	const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
+	const passwordHash = await bcrypt.hash(DEMO_PASSWORD, BCRYPT_ROUNDS);
 
 	await ds.transaction(async (m) => {
 		await m.query("TRUNCATE notifications, request_history, vacation_requests, users CASCADE");

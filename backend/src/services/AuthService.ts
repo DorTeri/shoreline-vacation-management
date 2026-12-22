@@ -1,38 +1,45 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { DataSource } from "typeorm";
-import { Env } from "../config/env";
+import { z } from "zod";
+import { durationToSeconds, Env } from "../config/env";
 import { UserEntity } from "../database/entities";
 import { AuthUser } from "../domain/authUser";
-import { ROLES, Role } from "../domain/enums";
+import { ROLES } from "../domain/enums";
 import { AuthenticationError, NotFoundError } from "../domain/errors";
 
-interface TokenClaims {
-	sub: string;
-	email: string;
-	name: string;
-	role: Role;
-}
+export const BCRYPT_ROUNDS = 10;
+
+/** What we put in a token, checked again on the way in (a valid signature is not a valid shape). */
+const tokenClaimsSchema = z.object({
+	sub: z.uuid(),
+	email: z.string(),
+	name: z.string(),
+	role: z.enum(ROLES),
+});
+type TokenClaims = z.infer<typeof tokenClaimsSchema>;
+
+const SESSION_INVALID = "Your session is invalid or has expired. Please sign in again.";
 
 export class AuthService {
 	/** Compared against when the email is unknown, so response time does not reveal which emails exist. */
-	private dummyHash?: Promise<string>;
+	private readonly dummyHash = bcrypt.hash("timing-equaliser", BCRYPT_ROUNDS);
 
 	constructor(
 		private readonly ds: DataSource,
 		private readonly env: Pick<Env, "JWT_SECRET" | "JWT_EXPIRES_IN">,
 	) {}
 
+	/** `email` arrives normalised (trimmed, lower-case) from the login DTO. */
 	async login(email: string, password: string): Promise<{ token: string; user: UserEntity }> {
 		const user = await this.ds
 			.getRepository(UserEntity)
 			.createQueryBuilder("u")
 			.addSelect("u.passwordHash")
-			.where("lower(u.email) = lower(:email)", { email })
+			.where("lower(u.email) = :email", { email })
 			.getOne();
 
-		const hash = user?.passwordHash ?? (await (this.dummyHash ??= bcrypt.hash("timing-equaliser", 10)));
-		const matches = await bcrypt.compare(password, hash);
+		const matches = await bcrypt.compare(password, user?.passwordHash ?? (await this.dummyHash));
 		if (!user || !matches) {
 			throw new AuthenticationError("INVALID_CREDENTIALS", "Invalid email or password.");
 		}
@@ -44,26 +51,36 @@ export class AuthService {
 		return jwt.sign(claims, this.env.JWT_SECRET, {
 			subject: user.id,
 			algorithm: "HS256",
-			expiresIn: this.env.JWT_EXPIRES_IN as jwt.SignOptions["expiresIn"],
+			expiresIn: durationToSeconds(this.env.JWT_EXPIRES_IN),
 		});
 	}
 
-	verify(token: string): AuthUser {
-		let claims: Partial<TokenClaims>;
-		try {
-			claims = jwt.verify(token, this.env.JWT_SECRET, { algorithms: ["HS256"] }) as Partial<TokenClaims>;
-		} catch {
-			throw new AuthenticationError("UNAUTHENTICATED", "Your session is invalid or has expired. Please sign in again.");
-		}
-		if (!claims.sub || !claims.email || !claims.name || !claims.role || !ROLES.includes(claims.role)) {
-			throw new AuthenticationError("UNAUTHENTICATED", "Your session is invalid. Please sign in again.");
-		}
-		return { id: claims.sub, email: claims.email, fullName: claims.name, role: claims.role };
+	/**
+	 * Bearer token -> current user. The token proves who the caller was when signing in; the database
+	 * says who they are now: a deleted user is refused, and a changed role applies immediately.
+	 */
+	async authenticate(token: string): Promise<AuthUser> {
+		const claims = this.verify(token);
+		const user = await this.ds.getRepository(UserEntity).findOneBy({ id: claims.sub });
+		if (!user) throw new AuthenticationError("UNAUTHENTICATED", SESSION_INVALID);
+		return { id: user.id, email: user.email, fullName: user.fullName, role: user.role };
 	}
 
 	async me(actor: AuthUser): Promise<UserEntity> {
 		const user = await this.ds.getRepository(UserEntity).findOneBy({ id: actor.id });
 		if (!user) throw new NotFoundError("User");
 		return user;
+	}
+
+	private verify(token: string): TokenClaims {
+		let payload: unknown;
+		try {
+			payload = jwt.verify(token, this.env.JWT_SECRET, { algorithms: ["HS256"] });
+		} catch {
+			throw new AuthenticationError("UNAUTHENTICATED", SESSION_INVALID);
+		}
+		const claims = tokenClaimsSchema.safeParse(payload);
+		if (!claims.success) throw new AuthenticationError("UNAUTHENTICATED", SESSION_INVALID);
+		return claims.data;
 	}
 }
