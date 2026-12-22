@@ -2,6 +2,7 @@ import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGenerat
 import { RequestStatus } from "../../domain/enums";
 import { IsoDate } from "../../domain/dates";
 import { UserEntity } from "./User.entity";
+import { MAX_TEXT_LENGTH } from "../../domain/limits";
 
 @Entity({ name: "vacation_requests" })
 export class VacationRequestEntity {
@@ -22,7 +23,7 @@ export class VacationRequestEntity {
 	@Column({ name: "end_date", type: "date" })
 	endDate!: IsoDate;
 
-	@Column({ type: "varchar", length: 500, nullable: true })
+	@Column({ type: "varchar", length: MAX_TEXT_LENGTH.reason, nullable: true })
 	reason!: string | null;
 
 	@Column({ type: "varchar", length: 20, default: RequestStatus.PENDING })
@@ -35,7 +36,7 @@ export class VacationRequestEntity {
 	@JoinColumn({ name: "reviewer_id" })
 	reviewer?: UserEntity | null;
 
-	@Column({ name: "review_comment", type: "varchar", length: 500, nullable: true })
+	@Column({ name: "review_comment", type: "varchar", length: MAX_TEXT_LENGTH.reviewComment, nullable: true })
 	reviewComment!: string | null;
 
 	@Column({ name: "reviewed_at", type: "timestamptz", nullable: true })

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 const DURATION = /^(\d+)([smhd])$/;
-const SECONDS_PER_UNIT = { s: 1, m: 60, h: 3600, d: 86_400 } as const;
+const SECONDS_PER_UNIT: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86_400 };
 
 function isTimeZone(value: string): boolean {
 	try {
@@ -16,7 +16,7 @@ function isTimeZone(value: string): boolean {
 export function durationToSeconds(value: string): number {
 	const match = DURATION.exec(value);
 	if (!match) throw new Error(`Invalid duration "${value}"`);
-	return Number(match[1]) * SECONDS_PER_UNIT[match[2] as keyof typeof SECONDS_PER_UNIT];
+	return Number(match[1]) * SECONDS_PER_UNIT[match[2]];
 }
 
 /**

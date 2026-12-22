@@ -1,7 +1,7 @@
 import { EntityManager } from "typeorm";
 import { RequestHistoryEntity } from "../database/entities";
 import { HistoryAction, RequestStatus } from "../domain/enums";
-import { EventBus } from "./domainEvents";
+import { EventBus, VacationEventType } from "./domainEvents";
 
 /** Feature "request history": every state change becomes an immutable history row. */
 export function registerAuditSubscriber(bus: EventBus): void {
@@ -10,7 +10,7 @@ export function registerAuditSubscriber(bus: EventBus): void {
 		row: Pick<RequestHistoryEntity, "requestId" | "actorId" | "action" | "fromStatus" | "toStatus" | "comment">,
 	) => manager.getRepository(RequestHistoryEntity).insert(row);
 
-	bus.subscribe("vacation.submitted", async ({ request, actor }, m) => {
+	bus.subscribe(VacationEventType.SUBMITTED, async ({ request, actor }, m) => {
 		await record(m, {
 			requestId: request.id,
 			actorId: actor.id,
@@ -21,7 +21,7 @@ export function registerAuditSubscriber(bus: EventBus): void {
 		});
 	});
 
-	bus.subscribe("vacation.updated", async ({ request, actor, previous }, m) => {
+	bus.subscribe(VacationEventType.UPDATED, async ({ request, actor, previous }, m) => {
 		await record(m, {
 			requestId: request.id,
 			actorId: actor.id,
@@ -32,7 +32,7 @@ export function registerAuditSubscriber(bus: EventBus): void {
 		});
 	});
 
-	bus.subscribe("vacation.cancelled", async ({ request, actor }, m) => {
+	bus.subscribe(VacationEventType.CANCELLED, async ({ request, actor }, m) => {
 		await record(m, {
 			requestId: request.id,
 			actorId: actor.id,
@@ -43,7 +43,7 @@ export function registerAuditSubscriber(bus: EventBus): void {
 		});
 	});
 
-	bus.subscribe("vacation.approved", async ({ request, actor, comment }, m) => {
+	bus.subscribe(VacationEventType.APPROVED, async ({ request, actor, comment }, m) => {
 		await record(m, {
 			requestId: request.id,
 			actorId: actor.id,
@@ -54,7 +54,7 @@ export function registerAuditSubscriber(bus: EventBus): void {
 		});
 	});
 
-	bus.subscribe("vacation.rejected", async ({ request, actor, comment }, m) => {
+	bus.subscribe(VacationEventType.REJECTED, async ({ request, actor, comment }, m) => {
 		await record(m, {
 			requestId: request.id,
 			actorId: actor.id,

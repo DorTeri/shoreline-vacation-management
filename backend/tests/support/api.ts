@@ -1,5 +1,5 @@
 import { Context } from "commoneventframework";
-import { CommonEvent } from "commoneventframework/dist/types/commonEvent";
+import { CommonEvent } from "../../src/http/types";
 import { handler } from "../../src/index";
 
 export interface ApiResponse<T = any> {

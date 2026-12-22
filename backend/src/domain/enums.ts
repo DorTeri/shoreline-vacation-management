@@ -15,7 +15,7 @@ export type RequestStatus = (typeof RequestStatus)[keyof typeof RequestStatus];
 export const REQUEST_STATUSES = Object.values(RequestStatus) as [RequestStatus, ...RequestStatus[]];
 
 /** Statuses that occupy dates: they block overlaps, consume balance and show on the calendar. */
-export const BLOCKING_STATUSES: readonly RequestStatus[] = [RequestStatus.PENDING, RequestStatus.APPROVED];
+export const BLOCKING_STATUSES = [RequestStatus.PENDING, RequestStatus.APPROVED] as const satisfies readonly RequestStatus[];
 
 export const HistoryAction = {
 	SUBMITTED: "SUBMITTED",

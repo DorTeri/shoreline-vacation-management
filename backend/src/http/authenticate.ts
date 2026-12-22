@@ -1,5 +1,5 @@
 import { AuthUser } from "../domain/authUser";
-import { AuthenticationError, ForbiddenError } from "../domain/errors";
+import { AuthenticationError, ErrorCode, ForbiddenError } from "../domain/errors";
 import { AuthService } from "../services/AuthService";
 import { readHeader } from "./requestParsing";
 import { RoutePolicy } from "./routePolicy";
@@ -11,7 +11,7 @@ export async function authenticate(event: AppEvent, policy: RoutePolicy, auth: A
 
 	const header = readHeader(event, "authorization");
 	const match = header?.match(/^Bearer\s+(.+)$/i);
-	if (!match) throw new AuthenticationError("UNAUTHENTICATED", "Authentication required.");
+	if (!match) throw new AuthenticationError(ErrorCode.UNAUTHENTICATED, "Authentication required.");
 
 	const user = await auth.authenticate(match[1].trim());
 	if (policy.roles !== "any" && !policy.roles.includes(user.role)) {

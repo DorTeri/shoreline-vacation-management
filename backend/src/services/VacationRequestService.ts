@@ -14,10 +14,15 @@ import {
 	assertWithinBalance,
 } from "../domain/vacationRules";
 import { ListRequestsQuery, MyRequestsQuery, RequestFilters, VacationRequestInput } from "../dto/vacationRequest.dto";
-import { EventBus } from "../events/domainEvents";
+import { EventBus, VacationEventType } from "../events/domainEvents";
 import { BalanceService } from "./BalanceService";
 
 export const EXPORT_LIMIT = 5000;
+
+/** A rejection always carries its (required) comment; an approval may not. */
+type ReviewDecision =
+	| { status: typeof RequestStatus.APPROVED; comment: string | null }
+	| { status: typeof RequestStatus.REJECTED; comment: string };
 
 /**
  * Vacation request use cases. Each write runs in one transaction that first locks the owner's
@@ -54,7 +59,7 @@ export class VacationRequestService {
 					status: RequestStatus.PENDING,
 				}),
 			);
-			await this.bus.publish({ type: "vacation.submitted", request, actor }, m);
+			await this.bus.publish({ type: VacationEventType.SUBMITTED, request, actor }, m);
 			return request.id;
 		});
 		return this.getEntity(id);
@@ -73,7 +78,7 @@ export class VacationRequestService {
 			request.endDate = input.endDate;
 			request.reason = input.reason;
 			await m.getRepository(VacationRequestEntity).save(request);
-			await this.bus.publish({ type: "vacation.updated", request, actor, previous }, m);
+			await this.bus.publish({ type: VacationEventType.UPDATED, request, actor, previous }, m);
 		});
 		return this.getEntity(id);
 	}
@@ -85,7 +90,7 @@ export class VacationRequestService {
 			assertEditableByOwner(request.status);
 			request.status = RequestStatus.CANCELLED;
 			await m.getRepository(VacationRequestEntity).save(request);
-			await this.bus.publish({ type: "vacation.cancelled", request, actor }, m);
+			await this.bus.publish({ type: VacationEventType.CANCELLED, request, actor }, m);
 		});
 		return this.getEntity(id);
 	}
@@ -102,13 +107,12 @@ export class VacationRequestService {
 
 	approve(actor: AuthUser, id: string, comment: string | null): Promise<VacationRequestEntity> {
 		assertCanReview(actor.role);
-		return this.review(actor, id, RequestStatus.APPROVED, comment?.trim() || null);
+		return this.review(actor, id, { status: RequestStatus.APPROVED, comment: comment?.trim() || null });
 	}
 
 	reject(actor: AuthUser, id: string, comment: string | null): Promise<VacationRequestEntity> {
 		assertCanReview(actor.role);
-		const reason = assertRejectionComment(comment);
-		return this.review(actor, id, RequestStatus.REJECTED, reason);
+		return this.review(actor, id, { status: RequestStatus.REJECTED, comment: assertRejectionComment(comment) });
 	}
 
 	async list(query: ListRequestsQuery): Promise<{ items: VacationRequestEntity[]; total: number }> {
@@ -139,7 +143,7 @@ export class VacationRequestService {
 		return this.ds.getRepository(VacationRequestEntity).find({
 			where: {
 				userId: Not(request.userId),
-				status: In([...BLOCKING_STATUSES]),
+				status: In(BLOCKING_STATUSES),
 				startDate: LessThanOrEqual(request.endDate),
 				endDate: MoreThanOrEqual(request.startDate),
 			},
@@ -166,12 +170,7 @@ export class VacationRequestService {
 
 	// ---------- Internals ----------
 
-	private async review(
-		actor: AuthUser,
-		id: string,
-		status: typeof RequestStatus.APPROVED | typeof RequestStatus.REJECTED,
-		comment: string | null,
-	): Promise<VacationRequestEntity> {
+	private async review(actor: AuthUser, id: string, decision: ReviewDecision): Promise<VacationRequestEntity> {
 		await this.ds.transaction(async (m) => {
 			// Row lock: if two validators act at once, the second waits, then sees a non-pending request (409).
 			const request = await m
@@ -180,16 +179,16 @@ export class VacationRequestService {
 			if (!request) throw new NotFoundError("Vacation request");
 			assertReviewable(request.status);
 
-			request.status = status;
+			request.status = decision.status;
 			request.reviewerId = actor.id;
-			request.reviewComment = comment;
+			request.reviewComment = decision.comment;
 			request.reviewedAt = new Date();
 			await m.getRepository(VacationRequestEntity).save(request);
 
-			if (status === RequestStatus.APPROVED) {
-				await this.bus.publish({ type: "vacation.approved", request, actor, comment }, m);
+			if (decision.status === RequestStatus.APPROVED) {
+				await this.bus.publish({ type: VacationEventType.APPROVED, request, actor, comment: decision.comment }, m);
 			} else {
-				await this.bus.publish({ type: "vacation.rejected", request, actor, comment: comment as string }, m);
+				await this.bus.publish({ type: VacationEventType.REJECTED, request, actor, comment: decision.comment }, m);
 			}
 		});
 		return this.getEntity(id);
@@ -205,7 +204,7 @@ export class VacationRequestService {
 		const overlapping = await m.getRepository(VacationRequestEntity).find({
 			where: {
 				userId: owner.id,
-				status: In([...BLOCKING_STATUSES]),
+				status: In(BLOCKING_STATUSES),
 				startDate: LessThanOrEqual(input.endDate),
 				endDate: MoreThanOrEqual(input.startDate),
 				...(excludeId ? { id: Not(excludeId) } : {}),

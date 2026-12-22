@@ -3,6 +3,7 @@ import { RequestHistoryEntity, UserEntity, VacationRequestEntity } from "../data
 import { calendarDays, IsoDate, workingDays } from "../domain/dates";
 import { HistoryAction, REQUEST_STATUSES, RequestStatus } from "../domain/enums";
 import { isoDateSchema, optionalTextSchema, uuidSchema } from "./validation";
+import { MAX_TEXT_LENGTH } from "../domain/limits";
 
 // ---------- Request DTOs (input) ----------
 
@@ -13,12 +14,12 @@ import { isoDateSchema, optionalTextSchema, uuidSchema } from "./validation";
 export const vacationRequestInputSchema = z.strictObject({
 	startDate: isoDateSchema,
 	endDate: isoDateSchema,
-	reason: optionalTextSchema(500),
+	reason: optionalTextSchema(MAX_TEXT_LENGTH.reason),
 });
 export type VacationRequestInput = z.output<typeof vacationRequestInputSchema>;
 
 /** The comment is optional here on purpose: "required to reject" is business rule 5, enforced by the domain. */
-export const reviewInputSchema = z.strictObject({ comment: optionalTextSchema(500) });
+export const reviewInputSchema = z.strictObject({ comment: optionalTextSchema(MAX_TEXT_LENGTH.reviewComment) });
 export type ReviewInput = z.output<typeof reviewInputSchema>;
 
 export const idParamSchema = z.object({ id: uuidSchema });

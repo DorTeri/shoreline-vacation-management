@@ -2,6 +2,7 @@ import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGenerat
 import { NotificationType } from "../../domain/enums";
 import { UserEntity } from "./User.entity";
 import { VacationRequestEntity } from "./VacationRequest.entity";
+import { MAX_TEXT_LENGTH } from "../../domain/limits";
 
 @Entity({ name: "notifications" })
 export class NotificationEntity {
@@ -18,7 +19,7 @@ export class NotificationEntity {
 	@Column({ type: "varchar", length: 40 })
 	type!: NotificationType;
 
-	@Column({ type: "varchar", length: 300 })
+	@Column({ type: "varchar", length: MAX_TEXT_LENGTH.notificationMessage })
 	message!: string;
 
 	@Column({ name: "request_id", type: "uuid", nullable: true })

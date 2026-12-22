@@ -23,7 +23,7 @@ export class BalanceService {
 		const requests = await m.getRepository(VacationRequestEntity).find({
 			where: {
 				userId,
-				status: In([...BLOCKING_STATUSES]),
+				status: In(BLOCKING_STATUSES),
 				startDate: LessThanOrEqual(`${lastYear}-12-31`),
 				endDate: MoreThanOrEqual(`${firstYear}-01-01`),
 				...(excludeRequestId ? { id: Not(excludeRequestId) } : {}),

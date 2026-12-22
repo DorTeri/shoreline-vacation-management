@@ -1,5 +1,6 @@
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn } from "typeorm";
 import { Role } from "../../domain/enums";
+import { DEFAULT_ANNUAL_ALLOWANCE } from "../../domain/limits";
 
 // Column types are always explicit: esbuild/tsx do not emit decorator metadata.
 @Entity({ name: "users" })
@@ -20,7 +21,7 @@ export class UserEntity {
 	@Column({ type: "varchar", length: 20 })
 	role!: Role;
 
-	@Column({ name: "annual_allowance", type: "integer", default: 25 })
+	@Column({ name: "annual_allowance", type: "integer", default: DEFAULT_ANNUAL_ALLOWANCE })
 	annualAllowance!: number;
 
 	@CreateDateColumn({ name: "created_at", type: "timestamptz" })

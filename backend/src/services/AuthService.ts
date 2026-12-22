@@ -6,7 +6,7 @@ import { durationToSeconds, Env } from "../config/env";
 import { UserEntity } from "../database/entities";
 import { AuthUser } from "../domain/authUser";
 import { ROLES } from "../domain/enums";
-import { AuthenticationError, NotFoundError } from "../domain/errors";
+import { AuthenticationError, ErrorCode, NotFoundError } from "../domain/errors";
 
 export const BCRYPT_ROUNDS = 10;
 
@@ -41,7 +41,7 @@ export class AuthService {
 
 		const matches = await bcrypt.compare(password, user?.passwordHash ?? (await this.dummyHash));
 		if (!user || !matches) {
-			throw new AuthenticationError("INVALID_CREDENTIALS", "Invalid email or password.");
+			throw new AuthenticationError(ErrorCode.INVALID_CREDENTIALS, "Invalid email or password.");
 		}
 		return { token: this.sign(user), user };
 	}
@@ -62,7 +62,7 @@ export class AuthService {
 	async authenticate(token: string): Promise<AuthUser> {
 		const claims = this.verify(token);
 		const user = await this.ds.getRepository(UserEntity).findOneBy({ id: claims.sub });
-		if (!user) throw new AuthenticationError("UNAUTHENTICATED", SESSION_INVALID);
+		if (!user) throw new AuthenticationError(ErrorCode.UNAUTHENTICATED, SESSION_INVALID);
 		return { id: user.id, email: user.email, fullName: user.fullName, role: user.role };
 	}
 
@@ -77,10 +77,10 @@ export class AuthService {
 		try {
 			payload = jwt.verify(token, this.env.JWT_SECRET, { algorithms: ["HS256"] });
 		} catch {
-			throw new AuthenticationError("UNAUTHENTICATED", SESSION_INVALID);
+			throw new AuthenticationError(ErrorCode.UNAUTHENTICATED, SESSION_INVALID);
 		}
 		const claims = tokenClaimsSchema.safeParse(payload);
-		if (!claims.success) throw new AuthenticationError("UNAUTHENTICATED", SESSION_INVALID);
+		if (!claims.success) throw new AuthenticationError(ErrorCode.UNAUTHENTICATED, SESSION_INVALID);
 		return claims.data;
 	}
 }

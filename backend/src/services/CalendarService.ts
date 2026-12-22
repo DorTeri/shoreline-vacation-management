@@ -14,7 +14,7 @@ export class CalendarService {
 		assertCalendarRange(from, to);
 		const requests = await this.ds.getRepository(VacationRequestEntity).find({
 			where: {
-				status: In([...BLOCKING_STATUSES]),
+				status: In(BLOCKING_STATUSES),
 				startDate: LessThanOrEqual(to),
 				endDate: MoreThanOrEqual(from),
 			},

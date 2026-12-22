@@ -23,11 +23,11 @@ import {
 	vacationRequestInputSchema,
 } from "../dto/vacationRequest.dto";
 import { readJsonBody, readPathParams, readQuery, requireAuth } from "../http/requestParsing";
-import { InputParser, RouteHandler } from "../http/types";
+import { AppEvent, InputParser, RouteHandler } from "../http/types";
 
 type WithId<T = object> = T & { id: string };
 
-const parseId = (event: Parameters<InputParser<unknown>>[0]) => validate(idParamSchema, readPathParams(event)).id;
+const parseId = (event: AppEvent) => validate(idParamSchema, readPathParams(event)).id;
 
 // ---------- Parsers (x-inputParser) ----------
 
@@ -84,15 +84,14 @@ export const listRequests: RouteHandler<ListRequestsQuery> = async (input): Prom
 export const exportRequests: RouteHandler<RequestFilters> = async (input) => {
 	const { requests } = await getContainer();
 	const csv = toRequestsCsv((await requests.listForExport(input)).map(toVacationRequestDto));
-	return {
-		statusCode: 200,
-		headers: {
-			"Content-Type": "text/csv; charset=utf-8",
-			"Content-Disposition": `attachment; filename="vacation-requests.csv"`,
-			"Access-Control-Expose-Headers": "Content-Disposition",
-		},
-		body: csv,
-	};
+	// The framework's Response adds the CORS headers; it always JSON-encodes, so the CSV text is set afterwards.
+	const response = new Response(200, {}, {
+		"Content-Type": "text/csv; charset=utf-8",
+		"Content-Disposition": `attachment; filename="vacation-requests.csv"`,
+		"Access-Control-Expose-Headers": "Content-Disposition",
+	});
+	response.body = csv;
+	return response;
 };
 
 // GET /requests/:id

@@ -7,6 +7,7 @@ import { HistoryAction, NotificationType, RequestStatus, Role } from "../../doma
 import { BCRYPT_ROUNDS } from "../../services/AuthService";
 import { createDataSource } from "../data-source";
 import { NotificationEntity, RequestHistoryEntity, UserEntity, VacationRequestEntity } from "../entities";
+import { DEFAULT_ANNUAL_ALLOWANCE } from "../../domain/limits";
 
 export const DEMO_PASSWORD = "Password123!";
 
@@ -35,7 +36,7 @@ export async function seed(ds: DataSource): Promise<void> {
 		const users = {} as Record<Key, UserEntity>;
 		for (const u of USERS) {
 			users[u.key] = await m.getRepository(UserEntity).save(
-				m.getRepository(UserEntity).create({ email: u.email, fullName: u.fullName, role: u.role, passwordHash, annualAllowance: 25 }),
+				m.getRepository(UserEntity).create({ email: u.email, fullName: u.fullName, role: u.role, passwordHash, annualAllowance: DEFAULT_ANNUAL_ALLOWANCE }),
 			);
 		}
 

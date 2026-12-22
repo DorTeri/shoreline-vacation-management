@@ -15,7 +15,8 @@ describe("route policies (x-auth in root.yaml)", () => {
 	});
 
 	it("fails fast on an unknown role", () => {
-		expect(() => parsePolicy("ADMIN", "GET /x")).toThrow(/unknown x-auth/);
+		expect(() => parsePolicy("ADMIN", "GET /x")).toThrow(/invalid x-auth/);
+		expect(() => parsePolicy([], "GET /x")).toThrow(/invalid x-auth/);
 	});
 
 	it("is closed by default (missing x-auth or unknown route = authenticated)", () => {

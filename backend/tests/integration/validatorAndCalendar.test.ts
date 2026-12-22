@@ -81,6 +81,7 @@ describe("Validator list, export and calendar", () => {
 		const res = await call("GET", "/requests/export", { token: validator.token, query: { status: "PENDING" } });
 		expect(res.status).toBe(200);
 		expect(res.headers["Content-Type"]).toContain("text/csv");
+		expect(res.headers["Access-Control-Allow-Origin"]).toBeDefined(); // framework CORS headers kept
 		const lines = res.raw.trim().split("\r\n");
 		expect(lines).toHaveLength(3); // header + 2 pending
 		expect(lines[1]).toContain('"PENDING"');

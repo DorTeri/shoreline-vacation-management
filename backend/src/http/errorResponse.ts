@@ -1,9 +1,9 @@
 import { APIGatewayProxyStructuredResultV2, Response } from "commoneventframework";
 import { translateDatabaseError } from "../database/pgErrors";
-import { DomainError } from "../domain/errors";
+import { DomainError, ErrorCode } from "../domain/errors";
 
 export interface ErrorBody {
-	error: { code: string; message: string; details?: unknown };
+	error: { code: ErrorCode; message: string; details?: unknown };
 }
 
 /** The single place where failures become HTTP. Unknown errors are logged, never leaked. */
@@ -14,6 +14,6 @@ export function toErrorResponse(error: unknown): APIGatewayProxyStructuredResult
 		return new Response(known.status, body);
 	}
 	console.error("[api] Unhandled error", error);
-	const body: ErrorBody = { error: { code: "INTERNAL_ERROR", message: "Something went wrong. Please try again." } };
+	const body: ErrorBody = { error: { code: ErrorCode.INTERNAL_ERROR, message: "Something went wrong. Please try again." } };
 	return new Response(500, body);
 }

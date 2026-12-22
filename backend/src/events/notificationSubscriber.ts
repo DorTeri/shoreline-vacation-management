@@ -2,24 +2,26 @@ import { EntityManager } from "typeorm";
 import { NotificationEntity, UserEntity } from "../database/entities";
 import { IsoDate, workingDays } from "../domain/dates";
 import { NotificationType, Role } from "../domain/enums";
-import { EventBus } from "./domainEvents";
+import { EventBus, VacationEventType } from "./domainEvents";
+import { MAX_TEXT_LENGTH } from "../domain/limits";
 
 /** Feature "in-app notifications": validators hear about new work, requesters about decisions. */
 export function registerNotificationSubscriber(bus: EventBus): void {
 	const span = (start: IsoDate, end: IsoDate) => (start === end ? start : `${start} → ${end}`);
+	const truncate = (message: string) => message.slice(0, MAX_TEXT_LENGTH.notificationMessage);
 
 	const notifyValidators = async (m: EntityManager, type: NotificationType, message: string, requestId: string) => {
 		const validators = await m.getRepository(UserEntity).find({ where: { role: Role.VALIDATOR }, select: { id: true } });
 		if (validators.length === 0) return;
 		await m
 			.getRepository(NotificationEntity)
-			.insert(validators.map((v) => ({ userId: v.id, type, message: message.slice(0, 300), requestId })));
+			.insert(validators.map((v) => ({ userId: v.id, type, message: truncate(message), requestId })));
 	};
 
 	const notifyUser = (m: EntityManager, userId: string, type: NotificationType, message: string, requestId: string) =>
-		m.getRepository(NotificationEntity).insert({ userId, type, message: message.slice(0, 300), requestId });
+		m.getRepository(NotificationEntity).insert({ userId, type, message: truncate(message), requestId });
 
-	bus.subscribe("vacation.submitted", async ({ request, actor }, m) => {
+	bus.subscribe(VacationEventType.SUBMITTED, async ({ request, actor }, m) => {
 		const days = workingDays(request.startDate, request.endDate);
 		await notifyValidators(
 			m,
@@ -29,7 +31,7 @@ export function registerNotificationSubscriber(bus: EventBus): void {
 		);
 	});
 
-	bus.subscribe("vacation.updated", async ({ request, actor }, m) => {
+	bus.subscribe(VacationEventType.UPDATED, async ({ request, actor }, m) => {
 		await notifyValidators(
 			m,
 			NotificationType.REQUEST_UPDATED,
@@ -38,7 +40,7 @@ export function registerNotificationSubscriber(bus: EventBus): void {
 		);
 	});
 
-	bus.subscribe("vacation.cancelled", async ({ request, actor }, m) => {
+	bus.subscribe(VacationEventType.CANCELLED, async ({ request, actor }, m) => {
 		await notifyValidators(
 			m,
 			NotificationType.REQUEST_CANCELLED,
@@ -47,7 +49,7 @@ export function registerNotificationSubscriber(bus: EventBus): void {
 		);
 	});
 
-	bus.subscribe("vacation.approved", async ({ request, actor }, m) => {
+	bus.subscribe(VacationEventType.APPROVED, async ({ request, actor }, m) => {
 		await notifyUser(
 			m,
 			request.userId,
@@ -57,7 +59,7 @@ export function registerNotificationSubscriber(bus: EventBus): void {
 		);
 	});
 
-	bus.subscribe("vacation.rejected", async ({ request, actor, comment }, m) => {
+	bus.subscribe(VacationEventType.REJECTED, async ({ request, actor, comment }, m) => {
 		await notifyUser(
 			m,
 			request.userId,

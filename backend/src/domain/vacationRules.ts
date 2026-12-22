@@ -1,6 +1,6 @@
 import { calendarDays, IsoDate, workingDaysByYear } from "./dates";
 import { RequestStatus, Role } from "./enums";
-import { BusinessRuleError, ConflictError, ForbiddenError } from "./errors";
+import { BusinessRuleError, ConflictError, ErrorCode, ForbiddenError } from "./errors";
 
 /**
  * The business rules, as pure functions. Services gather the facts (today, existing requests,
@@ -10,14 +10,14 @@ import { BusinessRuleError, ConflictError, ForbiddenError } from "./errors";
 /** Rule 1: end date on or after start date (a one-day vacation is allowed). */
 export function assertValidRange(startDate: IsoDate, endDate: IsoDate): void {
 	if (endDate < startDate) {
-		throw new BusinessRuleError("END_BEFORE_START", "The end date must be on or after the start date.");
+		throw new BusinessRuleError(ErrorCode.END_BEFORE_START, "The end date must be on or after the start date.");
 	}
 }
 
 /** Rule 3: no requests in the past. Starting today is allowed. */
 export function assertNotInPast(startDate: IsoDate, today: IsoDate): void {
 	if (startDate < today) {
-		throw new BusinessRuleError("START_IN_PAST", "A vacation cannot start in the past.", { today });
+		throw new BusinessRuleError(ErrorCode.START_IN_PAST, "A vacation cannot start in the past.", { today });
 	}
 }
 
@@ -32,7 +32,7 @@ export function assertNoOverlap(existing: DateRange[]): void {
 	if (existing.length > 0) {
 		const first = existing[0];
 		throw new ConflictError(
-			"OVERLAPPING_REQUEST",
+			ErrorCode.OVERLAPPING_REQUEST,
 			`These dates overlap your request from ${first.startDate} to ${first.endDate}.`,
 			{ conflicts: existing.map(({ id, startDate, endDate }) => ({ id, startDate, endDate })) },
 		);
@@ -42,14 +42,14 @@ export function assertNoOverlap(existing: DateRange[]): void {
 /** Rule 4: only pending requests can be edited or cancelled by their owner. */
 export function assertEditableByOwner(status: RequestStatus): void {
 	if (status !== RequestStatus.PENDING) {
-		throw new ConflictError("NOT_PENDING", `Only pending requests can be changed; this one is ${status.toLowerCase()}.`);
+		throw new ConflictError(ErrorCode.NOT_PENDING, `Only pending requests can be changed; this one is ${status.toLowerCase()}.`);
 	}
 }
 
 /** A request can be reviewed only once, while pending. */
 export function assertReviewable(status: RequestStatus): void {
 	if (status !== RequestStatus.PENDING) {
-		throw new ConflictError("NOT_PENDING", `This request has already been ${status.toLowerCase()}.`);
+		throw new ConflictError(ErrorCode.NOT_PENDING, `This request has already been ${status.toLowerCase()}.`);
 	}
 }
 
@@ -57,7 +57,7 @@ export function assertReviewable(status: RequestStatus): void {
 export function assertRejectionComment(comment: string | null | undefined): string {
 	const trimmed = comment?.trim();
 	if (!trimmed) {
-		throw new BusinessRuleError("REJECTION_COMMENT_REQUIRED", "A comment is required to reject a request.");
+		throw new BusinessRuleError(ErrorCode.REJECTION_COMMENT_REQUIRED, "A comment is required to reject a request.");
 	}
 	return trimmed;
 }
@@ -82,7 +82,7 @@ export function assertWithinBalance(input: {
 		const remaining = Math.max(input.allowance - used, 0);
 		if (requested > remaining) {
 			throw new BusinessRuleError(
-				"INSUFFICIENT_BALANCE",
+				ErrorCode.INSUFFICIENT_BALANCE,
 				`This request needs ${requested} working day(s) in ${year}, but only ${remaining} remain.`,
 				{ year, requested, remaining, allowance: input.allowance },
 			);
@@ -101,6 +101,6 @@ export const MAX_CALENDAR_RANGE_DAYS = 93;
 export function assertCalendarRange(from: IsoDate, to: IsoDate): void {
 	assertValidRange(from, to);
 	if (calendarDays(from, to) > MAX_CALENDAR_RANGE_DAYS) {
-		throw new BusinessRuleError("RANGE_TOO_LARGE", `The calendar range cannot exceed ${MAX_CALENDAR_RANGE_DAYS} days.`);
+		throw new BusinessRuleError(ErrorCode.RANGE_TOO_LARGE, `The calendar range cannot exceed ${MAX_CALENDAR_RANGE_DAYS} days.`);
 	}
 }

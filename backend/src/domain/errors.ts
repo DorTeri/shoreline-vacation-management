@@ -2,19 +2,23 @@
  * Every failure the API can report on purpose. The HTTP layer maps these to
  * `{ error: { code, message, details } }` with the matching status, so services never touch HTTP.
  */
-export type ErrorCode =
-	| "VALIDATION_FAILED"
-	| "UNAUTHENTICATED"
-	| "INVALID_CREDENTIALS"
-	| "FORBIDDEN"
-	| "NOT_FOUND"
-	| "END_BEFORE_START"
-	| "START_IN_PAST"
-	| "OVERLAPPING_REQUEST"
-	| "NOT_PENDING"
-	| "REJECTION_COMMENT_REQUIRED"
-	| "INSUFFICIENT_BALANCE"
-	| "RANGE_TOO_LARGE";
+export const ErrorCode = {
+	VALIDATION_FAILED: "VALIDATION_FAILED",
+	UNAUTHENTICATED: "UNAUTHENTICATED",
+	INVALID_CREDENTIALS: "INVALID_CREDENTIALS",
+	FORBIDDEN: "FORBIDDEN",
+	NOT_FOUND: "NOT_FOUND",
+	END_BEFORE_START: "END_BEFORE_START",
+	START_IN_PAST: "START_IN_PAST",
+	OVERLAPPING_REQUEST: "OVERLAPPING_REQUEST",
+	NOT_PENDING: "NOT_PENDING",
+	REJECTION_COMMENT_REQUIRED: "REJECTION_COMMENT_REQUIRED",
+	INSUFFICIENT_BALANCE: "INSUFFICIENT_BALANCE",
+	RANGE_TOO_LARGE: "RANGE_TOO_LARGE",
+	EXPORT_TOO_LARGE: "EXPORT_TOO_LARGE",
+	INTERNAL_ERROR: "INTERNAL_ERROR",
+} as const;
+export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 
 export abstract class DomainError extends Error {
 	abstract readonly status: number;
@@ -33,14 +37,17 @@ export abstract class DomainError extends Error {
 export class ValidationError extends DomainError {
 	readonly status = 400;
 	constructor(message = "The request is invalid.", details?: unknown) {
-		super("VALIDATION_FAILED", message, details);
+		super(ErrorCode.VALIDATION_FAILED, message, details);
 	}
 }
 
 /** 401: no identity, or a bad one. */
 export class AuthenticationError extends DomainError {
 	readonly status = 401;
-	constructor(code: "UNAUTHENTICATED" | "INVALID_CREDENTIALS" = "UNAUTHENTICATED", message = "Authentication required.") {
+	constructor(
+		code: typeof ErrorCode.UNAUTHENTICATED | typeof ErrorCode.INVALID_CREDENTIALS = ErrorCode.UNAUTHENTICATED,
+		message = "Authentication required.",
+	) {
 		super(code, message);
 	}
 }
@@ -49,7 +56,7 @@ export class AuthenticationError extends DomainError {
 export class ForbiddenError extends DomainError {
 	readonly status = 403;
 	constructor(message = "You are not allowed to perform this action.") {
-		super("FORBIDDEN", message);
+		super(ErrorCode.FORBIDDEN, message);
 	}
 }
 
@@ -57,7 +64,7 @@ export class ForbiddenError extends DomainError {
 export class NotFoundError extends DomainError {
 	readonly status = 404;
 	constructor(what = "Resource") {
-		super("NOT_FOUND", `${what} not found.`);
+		super(ErrorCode.NOT_FOUND, `${what} not found.`);
 	}
 }
 

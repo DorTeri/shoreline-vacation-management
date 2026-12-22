@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as yaml from "js-yaml";
+import { z } from "zod";
 import { ROLES, Role } from "../domain/enums";
 
 /**
@@ -25,26 +26,32 @@ const BUILTIN_POLICIES: Record<string, RoutePolicy> = {
 
 export const routeKey = (method: string, path: string) => `${method.toUpperCase()} ${path}`;
 
+const isRole = (value: unknown): value is Role => ROLES.some((role) => role === value);
+
 export function parsePolicy(value: unknown, where: string): RoutePolicy {
 	if (value === undefined || value === "authenticated") return AUTHENTICATED;
 	if (value === "public") return { public: true };
-	const roles = Array.isArray(value) ? value : [value];
-	for (const role of roles) {
-		if (!ROLES.includes(role as Role)) {
-			throw new Error(`[routePolicy] ${where}: unknown x-auth value "${String(role)}"`);
-		}
+	const values: unknown[] = Array.isArray(value) ? value : [value];
+	const roles = values.filter(isRole);
+	if (roles.length === 0 || roles.length !== values.length) {
+		throw new Error(`[routePolicy] ${where}: invalid x-auth value ${JSON.stringify(value)}`);
 	}
-	return { public: false, roles: roles as Role[] };
+	return { public: false, roles };
 }
+
+/** Only the part of root.yaml we read: paths -> methods -> operation (with an optional x-auth). */
+const specSchema = z.object({
+	paths: z.record(z.string(), z.record(z.string(), z.looseObject({ "x-auth": z.unknown().optional() }))).default({}),
+});
 
 /** Reads every route's `x-auth` once at cold start. An invalid value stops the app (fail fast). */
 export function loadRoutePolicies(yamlPath: string): Map<string, RoutePolicy> {
-	const spec = yaml.load(fs.readFileSync(yamlPath, "utf8")) as { paths?: Record<string, Record<string, Record<string, unknown>>> };
+	const spec = specSchema.parse(yaml.load(fs.readFileSync(yamlPath, "utf8")));
 	const policies = new Map<string, RoutePolicy>(Object.entries(BUILTIN_POLICIES));
-	for (const [path, methods] of Object.entries(spec.paths ?? {})) {
+	for (const [path, methods] of Object.entries(spec.paths)) {
 		for (const [method, operation] of Object.entries(methods)) {
 			const key = routeKey(method, path);
-			policies.set(key, parsePolicy(operation?.["x-auth"], key));
+			policies.set(key, parsePolicy(operation["x-auth"], key));
 		}
 	}
 	return policies;

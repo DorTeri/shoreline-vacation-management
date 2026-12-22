@@ -1,6 +1,6 @@
 import { DatabaseError } from "pg";
 import { QueryFailedError } from "typeorm";
-import { BusinessRuleError, ConflictError, DomainError } from "../domain/errors";
+import { BusinessRuleError, ConflictError, DomainError, ErrorCode } from "../domain/errors";
 
 /** Constraints that back up business rules (names as created by the migrations). */
 export const RuleConstraint = {
@@ -17,11 +17,11 @@ export function translateDatabaseError(error: unknown): DomainError | undefined 
 	if (!(error instanceof QueryFailedError) || !(error.driverError instanceof DatabaseError)) return undefined;
 	switch (error.driverError.constraint) {
 		case RuleConstraint.NO_OVERLAP:
-			return new ConflictError("OVERLAPPING_REQUEST", "These dates overlap another of your requests.");
+			return new ConflictError(ErrorCode.OVERLAPPING_REQUEST, "These dates overlap another of your requests.");
 		case RuleConstraint.VALID_DATES:
-			return new BusinessRuleError("END_BEFORE_START", "The end date must be on or after the start date.");
+			return new BusinessRuleError(ErrorCode.END_BEFORE_START, "The end date must be on or after the start date.");
 		case RuleConstraint.REJECTION_COMMENT:
-			return new BusinessRuleError("REJECTION_COMMENT_REQUIRED", "A comment is required to reject a request.");
+			return new BusinessRuleError(ErrorCode.REJECTION_COMMENT_REQUIRED, "A comment is required to reject a request.");
 		default:
 			return undefined;
 	}
