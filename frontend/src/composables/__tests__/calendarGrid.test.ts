@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest'
+import { buildMonthGrid, buildWeekGrid, entriesOn, isBusy, monthRange, weekRange } from '../calendarGrid'
+import type { CalendarEntry } from '@/types/api'
+
+const entry = (id: string, startDate: string, endDate: string, status: CalendarEntry['status'] = 'APPROVED', userName = id): CalendarEntry => ({
+  id,
+  userId: id,
+  userName,
+  startDate,
+  endDate,
+  days: 1,
+  workingDays: 1,
+  status,
+  reason: null,
+  isMine: false,
+})
+
+describe('calendar grid', () => {
+  it('month view: 6 weeks starting on the Monday before the 1st', () => {
+    // 1 Jan 2027 is a Friday -> grid starts Monday 28 Dec 2026
+    const grid = buildMonthGrid('2027-01-15', [], '2027-01-15')
+    expect(grid).toHaveLength(6)
+    expect(grid.every((w) => w.length === 7)).toBe(true)
+    expect(grid[0]![0]!.date).toBe('2026-12-28')
+    expect(grid[0]![0]!.inMonth).toBe(false)
+    expect(grid[0]![4]!.date).toBe('2027-01-01')
+    expect(monthRange('2027-01-15')).toEqual({ from: '2026-12-28', to: '2027-02-07' })
+  })
+
+  it('highlights today and weekends', () => {
+    const days = buildMonthGrid('2027-01-15', [], '2027-01-15').flat()
+    expect(days.filter((d) => d.isToday).map((d) => d.date)).toEqual(['2027-01-15'])
+    expect(days.find((d) => d.date === '2027-01-16')!.isWeekend).toBe(true)
+  })
+
+  it('places a multi-day vacation on every day it covers', () => {
+    const days = buildWeekGrid('2027-01-13', [entry('a', '2027-01-12', '2027-01-14')], '2027-01-01')
+    expect(weekRange('2027-01-13')).toEqual({ from: '2027-01-11', to: '2027-01-17' })
+    expect(days.map((d) => d.entries.length)).toEqual([0, 1, 1, 1, 0, 0, 0])
+  })
+
+  it('lists approved before pending, then by name', () => {
+    const list = entriesOn('2027-01-12', [
+      entry('z', '2027-01-12', '2027-01-12', 'PENDING', 'Zoe'),
+      entry('b', '2027-01-12', '2027-01-12', 'APPROVED', 'Bob'),
+      entry('a', '2027-01-12', '2027-01-12', 'APPROVED', 'Alice'),
+    ])
+    expect(list.map((e) => e.userName)).toEqual(['Alice', 'Bob', 'Zoe'])
+  })
+
+  it('flags busy working days only', () => {
+    const three = [entry('a', '2027-01-15', '2027-01-16'), entry('b', '2027-01-15', '2027-01-16'), entry('c', '2027-01-15', '2027-01-16')]
+    const days = buildWeekGrid('2027-01-15', three, '2027-01-01')
+    expect(isBusy(days.find((d) => d.date === '2027-01-15')!)).toBe(true) // Friday
+    expect(isBusy(days.find((d) => d.date === '2027-01-16')!)).toBe(false) // Saturday
+  })
+})

@@ -1,0 +1,178 @@
+<script setup lang="ts">
+import { ChevronLeft, ChevronRight, Download } from '@lucide/vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { toast } from 'vue-sonner'
+import { requestsApi, usersApi } from '@/api'
+import { toApiError } from '@/api/http'
+import RequestDetailDialog from '@/components/requests/RequestDetailDialog.vue'
+import StatusBadge from '@/components/requests/StatusBadge.vue'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { formatDate, formatRange } from '@/lib/dates'
+import { STATUS_META, STATUSES } from '@/lib/status'
+import type { Page, RequestFilters, RequestStatus, User, VacationRequest } from '@/types/api'
+
+const PAGE_SIZE = 10
+const ALL = 'ALL'
+
+const route = useRoute()
+const router = useRouter()
+
+// Filters live in the URL: shareable, survive a reload, back button works.
+const status = computed<string>({
+  get: () => (route.query.status as string | undefined) ?? 'PENDING',
+  set: (v) => updateQuery({ status: v, page: undefined }),
+})
+const userId = computed<string>({
+  get: () => (route.query.userId as string | undefined) ?? ALL,
+  set: (v) => updateQuery({ userId: v === ALL ? undefined : v, page: undefined }),
+})
+const page = computed(() => Math.max(Number(route.query.page) || 1, 1))
+
+function updateQuery(patch: Record<string, string | undefined>) {
+  void router.replace({ query: { ...route.query, ...patch } })
+}
+
+const filters = computed<RequestFilters>(() => ({
+  status: status.value === ALL ? undefined : (status.value as RequestStatus),
+  userId: userId.value === ALL ? undefined : userId.value,
+}))
+
+const result = ref<Page<VacationRequest> | null>(null)
+const users = ref<User[]>([])
+const loading = ref(false)
+const exporting = ref(false)
+const detailOpen = ref(false)
+const detailId = ref<string | null>(null)
+
+async function load() {
+  loading.value = true
+  try {
+    result.value = await requestsApi.list({ ...filters.value, page: page.value, pageSize: PAGE_SIZE })
+  } catch (e) {
+    toast.error(toApiError(e).message)
+  } finally {
+    loading.value = false
+  }
+}
+
+function openDetail(id: string) {
+  detailId.value = id
+  detailOpen.value = true
+}
+
+async function exportCsv() {
+  exporting.value = true
+  try {
+    const blob = await requestsApi.exportCsv(filters.value)
+    const url = URL.createObjectURL(blob)
+    const a = Object.assign(document.createElement('a'), { href: url, download: `vacation-requests-${new Date().toISOString().slice(0, 10)}.csv` })
+    a.click()
+    URL.revokeObjectURL(url)
+  } catch (e) {
+    toast.error(toApiError(e).message)
+  } finally {
+    exporting.value = false
+  }
+}
+
+watch(() => [route.query.status, route.query.userId, route.query.page], load)
+watch(
+  () => route.query.open,
+  (id) => {
+    if (typeof id === 'string') {
+      openDetail(id)
+      const { open: _open, ...rest } = route.query
+      void router.replace({ query: rest })
+    }
+  },
+  { immediate: true },
+)
+
+onMounted(async () => {
+  void load()
+  users.value = await usersApi.list('REQUESTER').catch(() => [])
+})
+</script>
+
+<template>
+  <div class="space-y-6">
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-semibold tracking-tight">Review requests</h1>
+        <p class="text-sm text-muted-foreground">Approve or reject the team's vacation requests.</p>
+      </div>
+      <Button variant="outline" :disabled="exporting" @click="exportCsv"><Download /> {{ exporting ? 'Exporting…' : 'Export CSV' }}</Button>
+    </div>
+
+    <Card class="gap-0 p-0">
+      <div class="flex flex-wrap items-center gap-3 border-b p-3">
+        <Select v-model="status">
+          <SelectTrigger class="w-44" aria-label="Filter by status"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem :value="ALL">All statuses</SelectItem>
+            <SelectItem v-for="s in STATUSES" :key="s" :value="s">{{ STATUS_META[s].label }}</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select v-model="userId">
+          <SelectTrigger class="w-52" aria-label="Filter by employee"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem :value="ALL">All employees</SelectItem>
+            <SelectItem v-for="u in users" :key="u.id" :value="u.id">{{ u.fullName }}</SelectItem>
+          </SelectContent>
+        </Select>
+        <span v-if="result" class="ml-auto text-sm text-muted-foreground">{{ result.total }} request(s)</span>
+      </div>
+
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead class="pl-4">Employee</TableHead>
+            <TableHead>Dates</TableHead>
+            <TableHead>Working days</TableHead>
+            <TableHead>Reason</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead>Submitted</TableHead>
+            <TableHead class="pr-4 text-right" />
+          </TableRow>
+        </TableHeader>
+        <TableBody :class="loading && result ? 'opacity-60' : ''">
+          <template v-if="!result">
+            <TableRow v-for="i in 5" :key="i"><TableCell colspan="7" class="px-4"><Skeleton class="h-6 w-full" /></TableCell></TableRow>
+          </template>
+          <TableRow v-else-if="result.items.length === 0">
+            <TableCell colspan="7" class="py-10 text-center text-muted-foreground">No requests match these filters.</TableCell>
+          </TableRow>
+          <TableRow v-for="r in result?.items ?? []" :key="r.id" class="cursor-pointer" @click="openDetail(r.id)">
+            <TableCell class="pl-4">
+              <p class="font-medium">{{ r.user?.fullName }}</p>
+              <p class="text-xs text-muted-foreground">{{ r.user?.email }}</p>
+            </TableCell>
+            <TableCell>{{ formatRange(r.startDate, r.endDate) }}</TableCell>
+            <TableCell class="tabular-nums">{{ r.workingDays }}</TableCell>
+            <TableCell class="max-w-48 truncate text-muted-foreground">{{ r.reason ?? '—' }}</TableCell>
+            <TableCell><StatusBadge :status="r.status" /></TableCell>
+            <TableCell class="text-muted-foreground">{{ formatDate(r.createdAt.slice(0, 10)) }}</TableCell>
+            <TableCell class="pr-4 text-right">
+              <Button size="sm" :variant="r.status === 'PENDING' ? 'default' : 'ghost'" @click.stop="openDetail(r.id)">
+                {{ r.status === 'PENDING' ? 'Review' : 'View' }}
+              </Button>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+
+      <div v-if="result && result.totalPages > 1" class="flex items-center justify-end gap-2 border-t p-3 text-sm">
+        <span class="text-muted-foreground">Page {{ result.page }} of {{ result.totalPages }}</span>
+        <Button size="icon-sm" variant="outline" aria-label="Previous page" :disabled="page <= 1" @click="updateQuery({ page: String(page - 1) })"><ChevronLeft /></Button>
+        <Button size="icon-sm" variant="outline" aria-label="Next page" :disabled="page >= result.totalPages" @click="updateQuery({ page: String(page + 1) })"><ChevronRight /></Button>
+      </div>
+    </Card>
+
+    <RequestDetailDialog v-model:open="detailOpen" :request-id="detailId" @changed="load" />
+  </div>
+</template>
