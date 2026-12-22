@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import type { Role } from '@/types/api'
+import { Role } from '@/types/api'
+import { RouteName } from './names'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -12,27 +13,27 @@ declare module 'vue-router' {
   }
 }
 
-const routes: RouteRecordRaw[] = [
-  { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { public: true, title: 'Sign in' } },
+export const routes: RouteRecordRaw[] = [
+  { path: '/login', name: RouteName.LOGIN, component: () => import('@/views/LoginView.vue'), meta: { public: true, title: 'Sign in' } },
   {
     path: '/',
     component: () => import('@/layouts/AppLayout.vue'),
     children: [
-      { path: '', name: 'home', redirect: () => useAuthStore().homeRoute },
+      { path: '', name: RouteName.HOME, redirect: () => ({ name: useAuthStore().homeRoute }) },
       {
         path: 'my-requests',
-        name: 'my-requests',
+        name: RouteName.MY_REQUESTS,
         component: () => import('@/views/MyRequestsView.vue'),
-        meta: { roles: ['REQUESTER'], title: 'My requests' },
+        meta: { roles: [Role.REQUESTER], title: 'My requests' },
       },
       {
         path: 'review',
-        name: 'review',
+        name: RouteName.REVIEW,
         component: () => import('@/views/ReviewView.vue'),
-        meta: { roles: ['VALIDATOR'], title: 'Review requests' },
+        meta: { roles: [Role.VALIDATOR], title: 'Review requests' },
       },
-      { path: 'calendar', name: 'calendar', component: () => import('@/views/CalendarView.vue'), meta: { title: 'Team calendar' } },
-      { path: ':pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue'), meta: { title: 'Not found' } },
+      { path: 'calendar', name: RouteName.CALENDAR, component: () => import('@/views/CalendarView.vue'), meta: { title: 'Team calendar' } },
+      { path: ':pathMatch(.*)*', name: RouteName.NOT_FOUND, component: () => import('@/views/NotFoundView.vue'), meta: { title: 'Not found' } },
     ],
   },
 ]
@@ -45,13 +46,14 @@ router.beforeEach(async (to) => {
   await auth.restore()
 
   if (to.meta.public) {
-    return auth.isAuthenticated && to.name === 'login' ? auth.homeRoute : true
+    return auth.isAuthenticated && to.name === RouteName.LOGIN ? { name: auth.homeRoute } : true
   }
   if (!auth.isAuthenticated) {
-    return { name: 'login', query: to.fullPath !== '/' ? { redirect: to.fullPath } : {} }
+    return { name: RouteName.LOGIN, query: to.fullPath !== '/' ? { redirect: to.fullPath } : {} }
   }
-  if (to.meta.roles && !to.meta.roles.includes(auth.user!.role)) {
-    return auth.homeRoute
+  const role = auth.user?.role
+  if (to.meta.roles && (!role || !to.meta.roles.includes(role))) {
+    return { name: auth.homeRoute }
   }
   return true
 })

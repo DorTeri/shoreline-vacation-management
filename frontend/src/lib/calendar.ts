@@ -1,5 +1,7 @@
-import { addDays, startOfMonth, startOfWeek, today as todayFn } from '@/lib/dates'
-import type { CalendarEntry, IsoDate } from '@/types/api'
+import { addDays, isWeekend, startOfMonth, startOfWeek, today as todayFn } from '@/lib/dates'
+import { RequestStatus, type CalendarEntry, type IsoDate } from '@/types/api'
+
+export type CalendarViewMode = 'month' | 'week'
 
 export interface CalendarDay {
   date: IsoDate
@@ -14,17 +16,16 @@ export interface CalendarDay {
 export function entriesOn(date: IsoDate, entries: CalendarEntry[]): CalendarEntry[] {
   return entries
     .filter((e) => e.startDate <= date && date <= e.endDate)
-    .sort((a, b) => (a.status === b.status ? a.userName.localeCompare(b.userName) : a.status === 'APPROVED' ? -1 : 1))
+    .sort((a, b) => (a.status === b.status ? a.userName.localeCompare(b.userName) : a.status === RequestStatus.APPROVED ? -1 : 1))
 }
 
 function makeDay(date: IsoDate, entries: CalendarEntry[], today: IsoDate, month?: string): CalendarDay {
-  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay()
   return {
     date,
     dayNumber: Number(date.slice(8, 10)),
     inMonth: month ? date.startsWith(month) : true,
     isToday: date === today,
-    isWeekend: weekday === 0 || weekday === 6,
+    isWeekend: isWeekend(date),
     entries: entriesOn(date, entries),
   }
 }

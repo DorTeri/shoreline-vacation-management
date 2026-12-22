@@ -33,6 +33,11 @@ function useDemo(email: string) {
   form.password = DEMO_PASSWORD
 }
 
+/** Only paths inside the app: "//evil.com" (or "/\evil.com") would leave the site. */
+function safeRedirect(value: unknown): string | undefined {
+  return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') && !value.startsWith('/\\') ? value : undefined
+}
+
 async function submit() {
   error.value = null
   if (!form.email || !form.password) {
@@ -42,8 +47,7 @@ async function submit() {
   loading.value = true
   try {
     await auth.login(form.email.trim(), form.password)
-    const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') ? route.query.redirect : auth.homeRoute
-    await router.replace(redirect)
+    await router.replace(safeRedirect(route.query.redirect) ?? { name: auth.homeRoute })
   } catch (e) {
     error.value = toApiError(e).message
   } finally {

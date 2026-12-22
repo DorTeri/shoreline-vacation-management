@@ -5,6 +5,17 @@ const DAY_MS = 86_400_000
 const toMs = (d: IsoDate) => Date.parse(`${d}T00:00:00Z`)
 const fromMs = (ms: number): IsoDate => new Date(ms).toISOString().slice(0, 10)
 
+/** Dates the API accepts (same bounds as the backend). */
+export const MIN_DATE: IsoDate = '2000-01-01'
+export const MAX_DATE: IsoDate = '2099-12-31'
+
+/** A real 'YYYY-MM-DD' calendar date (2027-02-30 is not) inside the range the API accepts. */
+export function isValidDate(value: unknown): value is IsoDate {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const ms = toMs(value)
+  return !Number.isNaN(ms) && fromMs(ms) === value && value >= MIN_DATE && value <= MAX_DATE
+}
+
 export const addDays = (d: IsoDate, n: number): IsoDate => fromMs(toMs(d) + n * DAY_MS)
 export const dayOfWeek = (d: IsoDate) => new Date(toMs(d)).getUTCDay() // 0 = Sunday
 export const isWeekend = (d: IsoDate) => [0, 6].includes(dayOfWeek(d))
@@ -20,9 +31,9 @@ export function workingDays(start: IsoDate, end: IsoDate): number {
 export const startOfWeek = (d: IsoDate) => addDays(d, -((dayOfWeek(d) + 6) % 7))
 export const startOfMonth = (d: IsoDate) => `${d.slice(0, 7)}-01`
 export function addMonths(d: IsoDate, n: number): IsoDate {
-  const [y, m] = d.split('-').map(Number)
-  const date = new Date(Date.UTC(y!, m! - 1 + n, 1))
-  return fromMs(date.getTime())
+  const year = Number(d.slice(0, 4))
+  const month = Number(d.slice(5, 7))
+  return fromMs(Date.UTC(year, month - 1 + n, 1))
 }
 
 /** Today in the browser's time zone. */
@@ -36,11 +47,13 @@ const shortFmt = fmt({ day: 'numeric', month: 'short', year: 'numeric' })
 const longFmt = fmt({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 const monthFmt = fmt({ month: 'long', year: 'numeric' })
 const dayMonthFmt = fmt({ day: 'numeric', month: 'short' })
+const weekdayFmt = fmt({ weekday: 'short' })
 
 export const formatDate = (d: IsoDate) => shortFmt.format(toMs(d))
 export const formatLongDate = (d: IsoDate) => longFmt.format(toMs(d))
 export const formatMonth = (d: IsoDate) => monthFmt.format(toMs(d))
 export const formatDayMonth = (d: IsoDate) => dayMonthFmt.format(toMs(d))
+export const formatWeekday = (d: IsoDate) => weekdayFmt.format(toMs(d))
 export const formatRange = (start: IsoDate, end: IsoDate) =>
   start === end ? formatDate(start) : `${formatDayMonth(start)} → ${formatDate(end)}`
 export const formatDateTime = (iso: string) =>

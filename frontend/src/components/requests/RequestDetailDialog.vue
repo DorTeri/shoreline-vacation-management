@@ -8,7 +8,7 @@ import { formatDateTime, formatLongDate } from '@/lib/dates'
 import { STATUS_META } from '@/lib/status'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth'
-import type { HistoryAction, VacationRequest, VacationRequestDetail } from '@/types/api'
+import { RequestStatus, type HistoryAction, type VacationRequest, type VacationRequestDetail } from '@/types/api'
 import ConflictList from './ConflictList.vue'
 import ReviewActions from './ReviewActions.vue'
 import StatusBadge from './StatusBadge.vue'
@@ -43,7 +43,7 @@ async function load() {
 
 watch([open, () => props.requestId], ([isOpen]) => isOpen && load(), { immediate: true })
 
-const canReview = computed(() => auth.isValidator && detail.value?.status === 'PENDING')
+const canReview = computed(() => auth.isValidator && detail.value?.status === RequestStatus.PENDING)
 
 async function onReviewed(updated: VacationRequest) {
   emit('changed', updated)

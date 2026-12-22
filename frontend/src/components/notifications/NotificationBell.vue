@@ -23,7 +23,7 @@ const router = useRouter()
 async function open(notification: AppNotification) {
   await store.markRead(notification)
   if (notification.requestId) {
-    await router.push({ path: auth.homeRoute, query: { open: notification.requestId } })
+    await router.push({ name: auth.homeRoute, query: { open: notification.requestId } })
   }
 }
 </script>

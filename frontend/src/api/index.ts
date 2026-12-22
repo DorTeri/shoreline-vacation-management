@@ -1,11 +1,11 @@
 import { http } from './http'
 import type {
-  AppNotification,
   Balance,
-  CalendarEntry,
+  CalendarResponse,
   Conflict,
   IsoDate,
   LoginResponse,
+  NotificationList,
   Page,
   RequestFilters,
   RequestStatus,
@@ -38,7 +38,7 @@ export const requestsApi = {
 
 export const calendarApi = {
   range: (from: IsoDate, to: IsoDate) =>
-    http.get<{ from: IsoDate; to: IsoDate; entries: CalendarEntry[] }>('/calendar', { params: { from, to } }).then((r) => r.data.entries),
+    http.get<CalendarResponse>('/calendar', { params: { from, to } }).then((r) => r.data.entries),
 }
 
 export const usersApi = {
@@ -47,7 +47,9 @@ export const usersApi = {
 }
 
 export const notificationsApi = {
-  list: () => http.get<{ items: AppNotification[]; unreadCount: number }>('/notifications').then((r) => r.data),
-  markRead: (id: string) => http.post(`/notifications/${id}/read`),
-  markAllRead: () => http.post('/notifications/read-all'),
+  list: () => http.get<NotificationList>('/notifications').then((r) => r.data),
+  /** 204, no body. */
+  markRead: (id: string): Promise<void> => http.post(`/notifications/${id}/read`).then(() => undefined),
+  /** 204, no body. */
+  markAllRead: (): Promise<void> => http.post('/notifications/read-all').then(() => undefined),
 }

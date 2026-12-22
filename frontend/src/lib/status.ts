@@ -1,4 +1,4 @@
-import type { RequestStatus } from '@/types/api'
+import { RequestStatus } from '@/types/api'
 
 /** One place for status labels and colours, shared by badges, tables and the calendar. */
 export const STATUS_META: Record<RequestStatus, { label: string; badge: string; chip: string; dot: string }> = {
@@ -28,4 +28,11 @@ export const STATUS_META: Record<RequestStatus, { label: string; badge: string; 
   },
 }
 
-export const STATUSES: RequestStatus[] = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']
+export const STATUSES = Object.values(RequestStatus)
+
+/** A status filter in the UI: one status, or every status. */
+export const ALL = 'ALL'
+export type StatusFilter = typeof ALL | RequestStatus
+
+export const isRequestStatus = (value: unknown): value is RequestStatus =>
+  typeof value === 'string' && (STATUSES as string[]).includes(value)

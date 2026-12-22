@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Flame } from '@lucide/vue'
 import { computed } from 'vue'
-import { buildMonthGrid, isBusy } from '@/composables/calendarGrid'
+import { buildMonthGrid, isBusy } from '@/lib/calendar'
 import { cn } from '@/lib/utils'
 import type { CalendarEntry, IsoDate } from '@/types/api'
 import CalendarChip from './CalendarChip.vue'

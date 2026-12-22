@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { buildMonthGrid, buildWeekGrid, entriesOn, isBusy, monthRange, weekRange } from '../calendarGrid'
-import type { CalendarEntry } from '@/types/api'
+import { buildMonthGrid, buildWeekGrid, entriesOn, isBusy, monthRange, weekRange } from '../calendar'
+import { RequestStatus, type CalendarEntry } from '@/types/api'
 
-const entry = (id: string, startDate: string, endDate: string, status: CalendarEntry['status'] = 'APPROVED', userName = id): CalendarEntry => ({
+const entry = (id: string, startDate: string, endDate: string, status: CalendarEntry['status'] = RequestStatus.APPROVED, userName = id): CalendarEntry => ({
   id,
   userId: id,
   userName,
@@ -41,9 +41,9 @@ describe('calendar grid', () => {
 
   it('lists approved before pending, then by name', () => {
     const list = entriesOn('2027-01-12', [
-      entry('z', '2027-01-12', '2027-01-12', 'PENDING', 'Zoe'),
-      entry('b', '2027-01-12', '2027-01-12', 'APPROVED', 'Bob'),
-      entry('a', '2027-01-12', '2027-01-12', 'APPROVED', 'Alice'),
+      entry('z', '2027-01-12', '2027-01-12', RequestStatus.PENDING, 'Zoe'),
+      entry('b', '2027-01-12', '2027-01-12', RequestStatus.APPROVED, 'Bob'),
+      entry('a', '2027-01-12', '2027-01-12', RequestStatus.APPROVED, 'Alice'),
     ])
     expect(list.map((e) => e.userName)).toEqual(['Alice', 'Bob', 'Zoe'])
   })

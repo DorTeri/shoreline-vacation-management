@@ -16,15 +16,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatDate, formatRange, today } from '@/lib/dates'
-import { STATUS_META, STATUSES } from '@/lib/status'
-import type { Balance, RequestStatus, VacationRequest } from '@/types/api'
+import { ALL, STATUS_META, STATUSES, type StatusFilter } from '@/lib/status'
+import { RequestStatus, type Balance, type VacationRequest } from '@/types/api'
 
 const route = useRoute()
 const router = useRouter()
 
 const requests = ref<VacationRequest[] | null>(null)
 const balance = ref<Balance | null>(null)
-const tab = ref<'ALL' | RequestStatus>('ALL')
+const tab = ref<StatusFilter>(ALL)
 const currentYear = Number(today().slice(0, 4))
 const balanceYears = [currentYear, currentYear + 1]
 const balanceYear = ref(currentYear)
@@ -35,11 +35,12 @@ const detailOpen = ref(false)
 const detailId = ref<string | null>(null)
 
 const counts = computed(() => {
-  const c: Record<string, number> = { ALL: requests.value?.length ?? 0 }
-  for (const s of STATUSES) c[s] = requests.value?.filter((r) => r.status === s).length ?? 0
+  const list = requests.value ?? []
+  const c: Record<StatusFilter, number> = { ALL: list.length, PENDING: 0, APPROVED: 0, REJECTED: 0, CANCELLED: 0 }
+  for (const r of list) c[r.status]++
   return c
 })
-const visible = computed(() => (tab.value === 'ALL' ? requests.value : requests.value?.filter((r) => r.status === tab.value)) ?? [])
+const visible = computed(() => (tab.value === ALL ? requests.value : requests.value?.filter((r) => r.status === tab.value)) ?? [])
 
 async function loadBalance() {
   balance.value = await usersApi.myBalance(balanceYear.value).catch(() => null)
@@ -118,7 +119,7 @@ onMounted(load)
       <div class="border-b p-3">
         <Tabs v-model="tab">
           <TabsList>
-            <TabsTrigger value="ALL">All ({{ counts.ALL }})</TabsTrigger>
+            <TabsTrigger :value="ALL">All ({{ counts.ALL }})</TabsTrigger>
             <TabsTrigger v-for="s in STATUSES" :key="s" :value="s">{{ STATUS_META[s].label }} ({{ counts[s] }})</TabsTrigger>
           </TabsList>
         </Tabs>
@@ -149,7 +150,7 @@ onMounted(load)
             <TableCell class="max-w-56 truncate text-muted-foreground">{{ r.reason ?? '—' }}</TableCell>
             <TableCell>
               <StatusBadge :status="r.status" />
-              <p v-if="r.status === 'REJECTED' && r.reviewComment" class="mt-1 max-w-56 truncate text-xs text-muted-foreground" :title="r.reviewComment">
+              <p v-if="r.status === RequestStatus.REJECTED && r.reviewComment" class="mt-1 max-w-56 truncate text-xs text-muted-foreground" :title="r.reviewComment">
                 “{{ r.reviewComment }}”
               </p>
             </TableCell>
@@ -161,7 +162,7 @@ onMounted(load)
                     <TooltipTrigger as-child><Button size="icon-sm" variant="ghost" aria-label="Details and history" @click="openDetail(r.id)"><Eye /></Button></TooltipTrigger>
                     <TooltipContent>Details and history</TooltipContent>
                   </Tooltip>
-                  <template v-if="r.status === 'PENDING'">
+                  <template v-if="r.status === RequestStatus.PENDING">
                     <Tooltip>
                       <TooltipTrigger as-child><Button size="icon-sm" variant="ghost" aria-label="Edit" @click="openEdit(r)"><Pencil /></Button></TooltipTrigger>
                       <TooltipContent>Edit</TooltipContent>

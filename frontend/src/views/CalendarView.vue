@@ -10,24 +10,31 @@ import MonthView from '@/components/calendar/MonthView.vue'
 import WeekView from '@/components/calendar/WeekView.vue'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { BUSY_THRESHOLD, monthRange, weekRange } from '@/composables/calendarGrid'
-import { addDays, addMonths, formatDayMonth, formatDate, formatMonth, isWeekend, today } from '@/lib/dates'
-import type { CalendarEntry, IsoDate } from '@/types/api'
-
-type View = 'month' | 'week'
+import { BUSY_THRESHOLD, monthRange, weekRange, type CalendarViewMode } from '@/lib/calendar'
+import { addDays, addMonths, formatDayMonth, formatDate, formatMonth, isValidDate, isWeekend, MAX_DATE, MIN_DATE, today } from '@/lib/dates'
+import { queryString } from '@/lib/query'
+import { RequestStatus, type CalendarEntry, type IsoDate } from '@/types/api'
 
 const route = useRoute()
 const router = useRouter()
 
 // View and date live in the URL (?view=week&date=2027-01-11): reload-safe and shareable.
-const view = computed<View>({
+const view = computed<CalendarViewMode>({
   get: () => (route.query.view === 'week' ? 'week' : 'month'),
   set: (v) => void router.replace({ query: { ...route.query, view: v } }),
 })
 const date = computed<IsoDate>(() => {
-  const q = route.query.date
-  return typeof q === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : today()
+  const q = queryString(route.query.date)
+  return isValidDate(q) ? q : today()
 })
+// A hand-edited or stale link (?date=2027-13-45) shows today and drops the bad value from the URL.
+watch(
+  () => route.query.date,
+  (q) => {
+    if (q !== undefined && queryString(q) !== date.value) void router.replace({ query: { ...route.query, date: undefined } })
+  },
+  { immediate: true },
+)
 const setDate = (d: IsoDate) => void router.replace({ query: { ...route.query, date: d } })
 
 const range = computed(() => (view.value === 'month' ? monthRange(date.value) : weekRange(date.value)))
@@ -43,7 +50,10 @@ const dialogOpen = ref(false)
 async function load() {
   loading.value = true
   try {
-    entries.value = await calendarApi.range(range.value.from, range.value.to)
+    // The 6-week grid can spill outside the dates the API accepts (January 2000, December 2099).
+    const from = range.value.from < MIN_DATE ? MIN_DATE : range.value.from
+    const to = range.value.to > MAX_DATE ? MAX_DATE : range.value.to
+    entries.value = await calendarApi.range(from, to)
   } catch (e) {
     toast.error(toApiError(e).message)
   } finally {
@@ -52,9 +62,9 @@ async function load() {
 }
 watch(range, load, { immediate: true, deep: true })
 
-function move(step: number) {
-  setDate(view.value === 'month' ? addMonths(date.value, step) : addDays(date.value, step * 7))
-}
+const stepFrom = (step: number) => (view.value === 'month' ? addMonths(date.value, step) : addDays(date.value, step * 7))
+const canMove = (step: number) => isValidDate(stepFrom(step))
+const move = (step: number) => setDate(stepFrom(step))
 
 function select(entry: CalendarEntry) {
   selected.value = entry
@@ -65,7 +75,7 @@ function showWeek(d: IsoDate) {
   void router.replace({ query: { ...route.query, view: 'week', date: d } })
 }
 
-const offToday = computed(() => (isWeekend(today()) ? [] : entries.value.filter((e) => e.startDate <= today() && today() <= e.endDate && e.status === 'APPROVED')))
+const offToday = computed(() => (isWeekend(today()) ? [] : entries.value.filter((e) => e.startDate <= today() && today() <= e.endDate && e.status === RequestStatus.APPROVED)))
 </script>
 
 <template>
@@ -87,8 +97,8 @@ const offToday = computed(() => (isWeekend(today()) ? [] : entries.value.filter(
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
-      <Button variant="outline" size="icon-sm" :aria-label="`Previous ${view}`" @click="move(-1)"><ChevronLeft /></Button>
-      <Button variant="outline" size="icon-sm" :aria-label="`Next ${view}`" @click="move(1)"><ChevronRight /></Button>
+      <Button variant="outline" size="icon-sm" :aria-label="`Previous ${view}`" :disabled="!canMove(-1)" @click="move(-1)"><ChevronLeft /></Button>
+      <Button variant="outline" size="icon-sm" :aria-label="`Next ${view}`" :disabled="!canMove(1)" @click="move(1)"><ChevronRight /></Button>
       <Button variant="outline" size="sm" @click="setDate(today())">Today</Button>
       <h2 class="ml-2 text-lg font-medium" aria-live="polite">{{ title }}</h2>
       <span v-if="loading" class="text-xs text-muted-foreground">Loading…</span>

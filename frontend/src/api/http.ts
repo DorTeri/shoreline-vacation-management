@@ -1,5 +1,5 @@
 import axios, { AxiosError } from 'axios'
-import type { ApiErrorBody } from '@/types/api'
+import { ErrorCode, type ApiErrorBody } from '@/types/api'
 
 export const TOKEN_KEY = 'vm.token'
 
@@ -34,22 +34,29 @@ http.interceptors.response.use(
 
 export interface ApiError {
   status?: number
-  code: string
+  code: ErrorCode
   message: string
   fields: Record<string, string>
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+
+/** True for the `{ error: { code, message } }` body every API error uses. */
+export function isApiErrorBody(value: unknown): value is ApiErrorBody {
+  return isRecord(value) && isRecord(value.error) && typeof value.error.code === 'string' && typeof value.error.message === 'string'
 }
 
 /** Normalizes any thrown value into something a form can display. */
 export function toApiError(error: unknown): ApiError {
   if (axios.isAxiosError(error)) {
-    const body = error.response?.data as ApiErrorBody | undefined
-    if (body?.error) {
+    const body: unknown = error.response?.data
+    if (isApiErrorBody(body)) {
       const fields = Object.fromEntries((body.error.details?.fields ?? []).map((f) => [f.field, f.message]))
       return { status: error.response?.status, code: body.error.code, message: body.error.message, fields }
     }
     if (!error.response) {
-      return { code: 'NETWORK', message: 'Cannot reach the server. Is the backend running?', fields: {} }
+      return { code: ErrorCode.NETWORK, message: 'Cannot reach the server. Is the backend running?', fields: {} }
     }
   }
-  return { code: 'UNKNOWN', message: 'Something went wrong. Please try again.', fields: {} }
+  return { code: ErrorCode.UNKNOWN, message: 'Something went wrong. Please try again.', fields: {} }
 }

@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { calendarDays, today, workingDays } from '@/lib/dates'
-import type { Balance, VacationRequest } from '@/types/api'
+import { REASON_MAX_LENGTH, type Balance, type VacationRequest } from '@/types/api'
 
 const props = defineProps<{
   /** Request to edit; omit to create. */
@@ -72,7 +72,7 @@ function validate(): boolean {
   else if (form.startDate < minDate) errors.startDate = 'A vacation cannot start in the past.'
   if (!form.endDate) errors.endDate = 'End date is required.'
   else if (form.startDate && form.endDate < form.startDate) errors.endDate = 'The end date must be on or after the start date.'
-  if (form.reason.length > 500) errors.reason = 'At most 500 characters.'
+  if (form.reason.length > REASON_MAX_LENGTH) errors.reason = `At most ${REASON_MAX_LENGTH} characters.`
   fieldErrors.value = errors
   return Object.keys(errors).length === 0
 }
@@ -121,7 +121,7 @@ async function submit() {
 
         <div class="grid gap-1.5">
           <Label for="reason">Reason <span class="font-normal text-muted-foreground">(optional)</span></Label>
-          <Textarea id="reason" v-model="form.reason" rows="3" maxlength="500" placeholder="e.g. Family trip" />
+          <Textarea id="reason" v-model="form.reason" rows="3" :maxlength="REASON_MAX_LENGTH" placeholder="e.g. Family trip" />
           <p v-if="fieldErrors.reason" class="text-xs text-destructive">{{ fieldErrors.reason }}</p>
         </div>
 

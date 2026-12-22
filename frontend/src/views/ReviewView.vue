@@ -13,32 +13,39 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDate, formatRange } from '@/lib/dates'
-import { STATUS_META, STATUSES } from '@/lib/status'
-import type { Page, RequestFilters, RequestStatus, User, VacationRequest } from '@/types/api'
+import { isUuid, queryPage, queryString } from '@/lib/query'
+import { ALL, isRequestStatus, STATUS_META, STATUSES, type StatusFilter } from '@/lib/status'
+import { RequestStatus, Role, type Page, type RequestFilters, type User, type VacationRequest } from '@/types/api'
 
 const PAGE_SIZE = 10
-const ALL = 'ALL'
 
 const route = useRoute()
 const router = useRouter()
 
 // Filters live in the URL: shareable, survive a reload, back button works.
-const status = computed<string>({
-  get: () => (route.query.status as string | undefined) ?? 'PENDING',
+// Values that are not valid (hand-edited URL) fall back to the defaults instead of reaching the API.
+const status = computed<StatusFilter>({
+  get: () => {
+    const q = queryString(route.query.status)
+    return q === ALL || isRequestStatus(q) ? q : RequestStatus.PENDING
+  },
   set: (v) => updateQuery({ status: v, page: undefined }),
 })
 const userId = computed<string>({
-  get: () => (route.query.userId as string | undefined) ?? ALL,
+  get: () => {
+    const q = queryString(route.query.userId)
+    return isUuid(q) ? q : ALL
+  },
   set: (v) => updateQuery({ userId: v === ALL ? undefined : v, page: undefined }),
 })
-const page = computed(() => Math.max(Number(route.query.page) || 1, 1))
+const page = computed(() => queryPage(route.query.page))
 
 function updateQuery(patch: Record<string, string | undefined>) {
   void router.replace({ query: { ...route.query, ...patch } })
 }
 
 const filters = computed<RequestFilters>(() => ({
-  status: status.value === ALL ? undefined : (status.value as RequestStatus),
+  status: status.value === ALL ? undefined : status.value,
   userId: userId.value === ALL ? undefined : userId.value,
 }))
 
@@ -95,7 +102,7 @@ watch(
 
 onMounted(async () => {
   void load()
-  users.value = await usersApi.list('REQUESTER').catch(() => [])
+  users.value = await usersApi.list(Role.REQUESTER).catch(() => [])
 })
 </script>
 
@@ -158,8 +165,8 @@ onMounted(async () => {
             <TableCell><StatusBadge :status="r.status" /></TableCell>
             <TableCell class="text-muted-foreground">{{ formatDate(r.createdAt.slice(0, 10)) }}</TableCell>
             <TableCell class="pr-4 text-right">
-              <Button size="sm" :variant="r.status === 'PENDING' ? 'default' : 'ghost'" @click.stop="openDetail(r.id)">
-                {{ r.status === 'PENDING' ? 'Review' : 'View' }}
+              <Button size="sm" :variant="r.status === RequestStatus.PENDING ? 'default' : 'ghost'" @click.stop="openDetail(r.id)">
+                {{ r.status === RequestStatus.PENDING ? 'Review' : 'View' }}
               </Button>
             </TableCell>
           </TableRow>

@@ -6,7 +6,7 @@ import StatusBadge from '@/components/requests/StatusBadge.vue'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { formatLongDate } from '@/lib/dates'
 import { useAuthStore } from '@/stores/auth'
-import type { CalendarEntry } from '@/types/api'
+import { RequestStatus, type CalendarEntry } from '@/types/api'
 
 /** Vacation details from the calendar. Validators can decide on a pending request right here. */
 const props = defineProps<{ entry: CalendarEntry | null }>()
@@ -14,7 +14,7 @@ const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ reviewed: [] }>()
 
 const auth = useAuthStore()
-const canReview = computed(() => auth.isValidator && props.entry?.status === 'PENDING')
+const canReview = computed(() => auth.isValidator && props.entry?.status === RequestStatus.PENDING)
 
 function onReviewed() {
   open.value = false
@@ -43,7 +43,7 @@ function onReviewed() {
         <ConflictList :request-id="entry.id" />
         <ReviewActions :request-id="entry.id" :employee="entry.userName" @reviewed="onReviewed" />
       </template>
-      <p v-else-if="entry.status === 'PENDING' && !auth.isValidator" class="text-xs text-muted-foreground">Waiting for a validator's decision.</p>
+      <p v-else-if="entry.status === RequestStatus.PENDING && !auth.isValidator" class="text-xs text-muted-foreground">Waiting for a validator's decision.</p>
     </DialogContent>
   </Dialog>
 </template>

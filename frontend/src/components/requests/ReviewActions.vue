@@ -7,7 +7,7 @@ import { toApiError } from '@/api/http'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import type { VacationRequest } from '@/types/api'
+import { COMMENT_MAX_LENGTH, type ReviewDecision, type VacationRequest } from '@/types/api'
 
 /** Approve / reject a pending request. Used in the review page and directly in the calendar. */
 const props = defineProps<{ requestId: string; employee?: string }>()
@@ -15,9 +15,9 @@ const emit = defineEmits<{ reviewed: [VacationRequest] }>()
 
 const comment = ref('')
 const error = ref<string | null>(null)
-const busy = ref<'approve' | 'reject' | null>(null)
+const busy = ref<ReviewDecision | null>(null)
 
-async function review(decision: 'approve' | 'reject') {
+async function review(decision: ReviewDecision) {
   error.value = null
   if (decision === 'reject' && !comment.value.trim()) {
     error.value = 'A comment is required to reject a request.'
@@ -45,7 +45,7 @@ async function review(decision: 'approve' | 'reject') {
 <template>
   <div class="grid gap-2 rounded-lg border p-3">
     <Label for="review-comment">Comment <span class="font-normal text-muted-foreground">(required to reject)</span></Label>
-    <Textarea id="review-comment" v-model="comment" rows="2" maxlength="500" placeholder="Add a note for the employee" :aria-invalid="!!error" />
+    <Textarea id="review-comment" v-model="comment" rows="2" :maxlength="COMMENT_MAX_LENGTH" placeholder="Add a note for the employee" :aria-invalid="!!error" />
     <p v-if="error" class="text-xs text-destructive" role="alert">{{ error }}</p>
     <div class="flex justify-end gap-2">
       <Button variant="destructive" :disabled="!!busy" @click="review('reject')">

@@ -1,14 +1,42 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+import { toast } from 'vue-sonner'
 import { authApi } from '@/api'
-import { setUnauthorizedListener, TOKEN_KEY } from '@/api/http'
-import type { User } from '@/types/api'
+import { setUnauthorizedListener, toApiError, TOKEN_KEY } from '@/api/http'
+import { RouteName } from '@/router/names'
+import { Role, type User } from '@/types/api'
 
-/** Reads the JWT `exp` claim (no verification: the server does that) to log out on expiry. */
-function tokenExpiresAt(token: string): number | undefined {
+/** What the app needs to know about the signed-in user (all of it is also in the token). */
+export type SessionUser = Pick<User, 'id' | 'email' | 'fullName' | 'role'>
+
+/** Claims the backend puts in the JWT (see backend AuthService.sign). */
+interface TokenClaims {
+  sub: string
+  email: string
+  name: string
+  role: Role
+  exp?: number
+}
+
+function isTokenClaims(value: unknown): value is TokenClaims {
+  if (typeof value !== 'object' || value === null) return false
+  const c = value as Record<string, unknown>
+  return (
+    typeof c.sub === 'string' &&
+    typeof c.email === 'string' &&
+    typeof c.name === 'string' &&
+    (c.role === Role.REQUESTER || c.role === Role.VALIDATOR) &&
+    (c.exp === undefined || typeof c.exp === 'number')
+  )
+}
+
+/** Reads the JWT payload without verifying it (the server does that) to know who is signed in and until when. */
+export function decodeToken(token: string): TokenClaims | undefined {
+  const payload = token.split('.')[1]
+  if (!payload) return undefined
   try {
-    const payload = JSON.parse(atob(token.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/')))
-    return typeof payload.exp === 'number' ? payload.exp * 1000 : undefined
+    const claims: unknown = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')))
+    return isTokenClaims(claims) ? claims : undefined
   } catch {
     return undefined
   }
@@ -16,29 +44,28 @@ function tokenExpiresAt(token: string): number | undefined {
 
 export const useAuthStore = defineStore('auth', () => {
   const token = ref<string | null>(localStorage.getItem(TOKEN_KEY))
-  const user = ref<User | null>(null)
+  const user = ref<SessionUser | null>(null)
   /** True when the session ended on its own (expired / revoked), not by clicking "Sign out". */
   const sessionExpired = ref(false)
   let restoring: Promise<void> | undefined
   let expiryTimer: ReturnType<typeof setTimeout> | undefined
 
   const isAuthenticated = computed(() => !!token.value && !!user.value)
-  const isValidator = computed(() => user.value?.role === 'VALIDATOR')
-  const isRequester = computed(() => user.value?.role === 'REQUESTER')
-  const homeRoute = computed(() => (isValidator.value ? '/review' : '/my-requests'))
+  const isValidator = computed(() => user.value?.role === Role.VALIDATOR)
+  const isRequester = computed(() => user.value?.role === Role.REQUESTER)
+  const homeRoute = computed<RouteName>(() => (isValidator.value ? RouteName.REVIEW : RouteName.MY_REQUESTS))
 
-  function scheduleExpiry(value: string) {
+  function scheduleExpiry(exp: number | undefined) {
     clearTimeout(expiryTimer)
-    const expiresAt = tokenExpiresAt(value)
-    if (expiresAt) expiryTimer = setTimeout(expire, Math.max(expiresAt - Date.now(), 0))
+    if (exp) expiryTimer = setTimeout(expire, Math.max(exp * 1000 - Date.now(), 0))
   }
 
-  function setSession(newToken: string, newUser: User) {
+  function setSession(newToken: string, newUser: SessionUser) {
     sessionExpired.value = false
     token.value = newToken
     user.value = newUser
     localStorage.setItem(TOKEN_KEY, newToken)
-    scheduleExpiry(newToken)
+    scheduleExpiry(decodeToken(newToken)?.exp)
   }
 
   async function login(email: string, password: string) {
@@ -58,18 +85,25 @@ export const useAuthStore = defineStore('auth', () => {
     logout()
   }
 
-  /** On page load: turn a stored token back into a user (or drop it). Runs once. */
+  /**
+   * On page load: turn a stored token back into a user. Runs once.
+   * Only a 401 ends the session; if the server is unreachable the user stays signed in
+   * with the identity from the token, and the pages show their own errors.
+   */
   function restore(): Promise<void> {
     restoring ??= (async () => {
       if (!token.value) return
-      const expiresAt = tokenExpiresAt(token.value)
-      if (expiresAt && expiresAt <= Date.now()) return logout()
+      const claims = decodeToken(token.value)
+      if (!claims || (claims.exp !== undefined && claims.exp * 1000 <= Date.now())) return logout()
       try {
         user.value = await authApi.me()
-        scheduleExpiry(token.value)
-      } catch {
-        logout()
+      } catch (e) {
+        const error = toApiError(e)
+        if (error.status === 401) return logout()
+        user.value = { id: claims.sub, email: claims.email, fullName: claims.name, role: claims.role }
+        toast.warning('Could not reach the server.', { description: error.message })
       }
+      scheduleExpiry(claims.exp)
     })()
     return restoring
   }

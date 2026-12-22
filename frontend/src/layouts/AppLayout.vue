@@ -13,6 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { RouteName } from '@/router/names'
 import { useAuthStore } from '@/stores/auth'
 import { useNotificationsStore } from '@/stores/notifications'
 
@@ -22,9 +23,9 @@ const router = useRouter()
 
 const links = computed(() => [
   auth.isRequester
-    ? { to: '/my-requests', label: 'My requests', icon: Plane }
-    : { to: '/review', label: 'Review', icon: ClipboardCheck },
-  { to: '/calendar', label: 'Team calendar', icon: CalendarDays },
+    ? { name: RouteName.MY_REQUESTS, label: 'My requests', icon: Plane }
+    : { name: RouteName.REVIEW, label: 'Review', icon: ClipboardCheck },
+  { name: RouteName.CALENDAR, label: 'Team calendar', icon: CalendarDays },
 ])
 
 const initials = computed(() =>
@@ -42,7 +43,7 @@ onUnmounted(() => notifications.stop())
 async function logout() {
   notifications.stop()
   auth.logout()
-  await router.push({ name: 'login' })
+  await router.push({ name: RouteName.LOGIN })
 }
 </script>
 
@@ -57,8 +58,8 @@ async function logout() {
         <nav class="flex gap-1">
           <RouterLink
             v-for="link in links"
-            :key="link.to"
-            :to="link.to"
+            :key="link.name"
+            :to="{ name: link.name }"
             class="flex items-center gap-2 rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             active-class="bg-muted text-foreground font-medium"
           >
