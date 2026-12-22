@@ -16,7 +16,8 @@
     "db:migrate": "tsx src/database/scripts/migrate.ts",
     "db:migrate:revert": "tsx src/database/scripts/migrate.ts --revert",
     "db:seed": "tsx src/database/scripts/seed.ts",
-    "db:setup": "npm run db:create && npm run db:migrate && npm run db:seed",
+    "db:sync-holidays": "tsx src/database/scripts/syncHolidays.ts",
+    "db:setup": "npm run db:create && npm run db:migrate && npm run db:seed && npm run db:sync-holidays",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
     "test:watch": "vitest"

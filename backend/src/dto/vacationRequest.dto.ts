@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { RequestHistoryEntity, UserEntity, VacationRequestEntity } from "../database/entities";
-import { calendarDays, IsoDate, workingDays } from "../domain/dates";
+import { calendarDays, IsoDate } from "../domain/dates";
 import { HistoryAction, REQUEST_STATUSES, RequestStatus } from "../domain/enums";
+import { HolidayCalendar, PublicHoliday } from "../domain/holidays";
 import { isoDateSchema, optionalTextSchema, uuidSchema } from "./validation";
 import { MAX_TEXT_LENGTH } from "../domain/limits";
 
@@ -38,6 +39,15 @@ export const REQUEST_SORT_FIELDS = ["createdAt", "startDate", "employee", "statu
 export type RequestSortField = (typeof REQUEST_SORT_FIELDS)[number];
 export const SORT_ORDERS = ["asc", "desc"] as const;
 
+/** Feature "public holidays": what a date range would cost, before submitting it. */
+export const previewQuerySchema = z.object({
+	startDate: isoDateSchema,
+	endDate: isoDateSchema,
+	/** When editing: leave this request out of the days already used. */
+	excludeId: uuidSchema.optional(),
+});
+export type PreviewQuery = z.output<typeof previewQuerySchema>;
+
 export const listRequestsQuerySchema = requestFiltersSchema.extend({
 	page: z.coerce.number().int().min(1).default(1),
 	pageSize: z.coerce.number().int().min(1).max(100).default(10),
@@ -61,7 +71,8 @@ export interface VacationRequestDto {
 	startDate: IsoDate;
 	endDate: IsoDate;
 	days: number;
-	workingDays: number;
+	/** Days deducted from the allowance; null when a year it touches has no public holiday data yet. */
+	workingDays: number | null;
 	reason: string | null;
 	status: RequestStatus;
 	reviewer: UserRefDto | null;
@@ -83,6 +94,20 @@ export interface HistoryEntryDto {
 
 export interface VacationRequestDetailDto extends VacationRequestDto {
 	history: HistoryEntryDto[];
+	/** Public holidays on weekdays inside the request: days it does not deduct. */
+	holidays: PublicHoliday[];
+}
+
+export interface VacationDaysPreviewDto {
+	startDate: IsoDate;
+	endDate: IsoDate;
+	calendarDays: number;
+	weekendDays: number;
+	/** Public holidays on weekdays inside the range (a holiday on a weekend is already a weekend day). */
+	holidays: PublicHoliday[];
+	deductedDays: number;
+	/** Per year the range touches (a vacation over New Year uses both years' allowances). */
+	years: Array<{ year: number; allowance: number; usedDays: number; deductedDays: number; remainingAfter: number }>;
 }
 
 export interface PageDto<T> {
@@ -104,13 +129,14 @@ export interface ConflictDto {
 const toUserRef = (u?: UserEntity | null): UserRefDto | null =>
 	u ? { id: u.id, fullName: u.fullName, email: u.email } : null;
 
-export const toVacationRequestDto = (r: VacationRequestEntity): VacationRequestDto => ({
+/** `holidays` must cover the request's years (see HolidayService.calendarFor). */
+export const toVacationRequestDto = (r: VacationRequestEntity, holidays: HolidayCalendar): VacationRequestDto => ({
 	id: r.id,
 	user: toUserRef(r.user),
 	startDate: r.startDate,
 	endDate: r.endDate,
 	days: calendarDays(r.startDate, r.endDate),
-	workingDays: workingDays(r.startDate, r.endDate),
+	workingDays: holidays.workingDaysOrNull(r.startDate, r.endDate),
 	reason: r.reason,
 	status: r.status,
 	reviewer: toUserRef(r.reviewer),

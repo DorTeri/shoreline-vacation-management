@@ -14,7 +14,7 @@ import { busyDays, dateRange, daysBetween, heatRows } from '@/lib/analytics'
 import { BUSY_THRESHOLD, entriesOn } from '@/lib/calendar'
 import { addDays, formatDayMonth, formatLongDate, formatRange, formatWeekday, isWeekend, today } from '@/lib/dates'
 import { firstName, initials } from '@/lib/people'
-import { plural } from '@/lib/plural'
+import { plural, pluralDays } from '@/lib/plural'
 import { STATUS_META } from '@/lib/status'
 import { cn } from '@/lib/utils'
 import { RouteName } from '@/router/names'
@@ -40,7 +40,7 @@ const greeting = computed(() => {
 const overview = useAsyncData(() => statsApi.overview(year.value))
 const AHEAD = 30
 const HEAT_DAYS = 14
-const upcoming = useAsyncData(() => calendarApi.range(todayDate, addDays(todayDate, AHEAD - 1)))
+const upcoming = useAsyncData(() => calendarApi.range(todayDate, addDays(todayDate, AHEAD - 1)).then((r) => r.entries))
 const waiting = useAsyncData(async () => {
   const page = await requestsApi.list({
     status: RequestStatus.PENDING,
@@ -357,7 +357,7 @@ function openEntry(entry: CalendarEntry) {
             <div class="min-w-0 flex-1">
               <p class="truncate text-sm font-semibold">{{ r.user?.fullName }}</p>
               <p class="truncate text-[13px] text-muted-foreground">
-                {{ formatRange(r.startDate, r.endDate) }} · {{ plural(r.workingDays, 'day') }}
+                {{ formatRange(r.startDate, r.endDate) }} · {{ pluralDays(r.workingDays) }}
                 <template v-if="daysBetween(todayDate, r.startDate) >= 0"
                   >· in {{ plural(daysBetween(todayDate, r.startDate), 'day') }}</template
                 >

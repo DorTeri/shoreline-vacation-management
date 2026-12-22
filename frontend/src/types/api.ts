@@ -52,6 +52,7 @@ export const ErrorCode = {
   EMAIL_TAKEN: 'EMAIL_TAKEN',
   ALLOWANCE_BELOW_RESERVED: 'ALLOWANCE_BELOW_RESERVED',
   PENDING_REQUESTS_EXIST: 'PENDING_REQUESTS_EXIST',
+  HOLIDAYS_UNAVAILABLE: 'HOLIDAYS_UNAVAILABLE',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
   NETWORK: 'NETWORK',
   UNKNOWN: 'UNKNOWN',
@@ -116,7 +117,8 @@ export interface VacationRequest {
   startDate: IsoDate
   endDate: IsoDate
   days: number
-  workingDays: number
+  /** Days deducted (weekends and public holidays left out); null while a year it touches has no holiday data. */
+  workingDays: number | null
   reason: string | null
   status: RequestStatus
   reviewer: UserRef | null
@@ -138,6 +140,25 @@ export interface HistoryEntry {
 
 export interface VacationRequestDetail extends VacationRequest {
   history: HistoryEntry[]
+  /** Public holidays on weekdays inside the request: days it does not deduct. */
+  holidays: PublicHoliday[]
+}
+
+/** A public holiday of metropolitan France (official name, in French). */
+export interface PublicHoliday {
+  date: IsoDate
+  name: string
+}
+
+/** GET /requests/preview: what a date range would deduct, computed by the server like a submission. */
+export interface VacationDaysPreview {
+  startDate: IsoDate
+  endDate: IsoDate
+  calendarDays: number
+  weekendDays: number
+  holidays: PublicHoliday[]
+  deductedDays: number
+  years: Array<{ year: number; allowance: number; usedDays: number; deductedDays: number; remainingAfter: number }>
 }
 
 export interface VacationRequestInput {
@@ -185,7 +206,7 @@ export interface CalendarEntry {
   startDate: IsoDate
   endDate: IsoDate
   days: number
-  workingDays: number
+  workingDays: number | null
   status: RequestStatus
   reason: string | null
   isMine: boolean
@@ -195,6 +216,10 @@ export interface CalendarResponse {
   from: IsoDate
   to: IsoDate
   entries: CalendarEntry[]
+  /** Every public holiday in the range, weekends included. */
+  holidays: PublicHoliday[]
+  /** Years of the range whose holidays are not imported yet. */
+  missingHolidayYears: number[]
 }
 
 export interface Balance {
@@ -203,6 +228,8 @@ export interface Balance {
   approvedDays: number
   pendingDays: number
   remainingDays: number
+  /** The same days per month (index 0 = January). */
+  months: MonthUsage[]
 }
 
 export interface AppNotification {

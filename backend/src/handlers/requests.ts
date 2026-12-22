@@ -1,5 +1,6 @@
 import { Response } from "commoneventframework";
-import { getContainer } from "../container";
+import { Container, getContainer } from "../container";
+import { VacationRequestEntity } from "../database/entities";
 import { toRequestsCsv } from "../dto/csv";
 import { validate } from "../dto/validation";
 import {
@@ -10,6 +11,8 @@ import {
 	MyRequestsQuery,
 	myRequestsQuerySchema,
 	PageDto,
+	PreviewQuery,
+	previewQuerySchema,
 	RequestFilters,
 	requestFiltersSchema,
 	ReviewInput,
@@ -17,6 +20,7 @@ import {
 	toConflictDto,
 	toHistoryEntryDto,
 	toVacationRequestDto,
+	VacationDaysPreviewDto,
 	VacationRequestDetailDto,
 	VacationRequestDto,
 	VacationRequestInput,
@@ -28,6 +32,16 @@ import { AppEvent, InputParser, RouteHandler } from "../http/types";
 type WithId<T = object> = T & { id: string };
 
 const parseId = (event: AppEvent) => validate(idParamSchema, readPathParams(event)).id;
+
+/** Maps entities to DTOs with one public-holiday lookup for the whole list. */
+async function toDtos(container: Container, rows: VacationRequestEntity[]): Promise<VacationRequestDto[]> {
+	const holidays = await container.holidays.calendarFor(rows);
+	return rows.map((r) => toVacationRequestDto(r, holidays));
+}
+
+async function toDto(container: Container, row: VacationRequestEntity): Promise<VacationRequestDto> {
+	return (await toDtos(container, [row]))[0];
+}
 
 // ---------- Parsers (x-inputParser) ----------
 
@@ -55,19 +69,27 @@ export const parseListQuery: InputParser<ListRequestsQuery> = (event) =>
 export const parseExportQuery: InputParser<RequestFilters> = (event) =>
 	validate(requestFiltersSchema, readQuery(event));
 
+export const parsePreviewQuery: InputParser<PreviewQuery> = (event) => validate(previewQuerySchema, readQuery(event));
+
 // ---------- Handlers (x-handler) ----------
 
 // POST /requests
 export const createRequest: RouteHandler<VacationRequestInput> = async (input, event) => {
+	const container = await getContainer();
+	const created = await container.requests.create(requireAuth(event), input);
+	return new Response(201, await toDto(container, created));
+};
+
+// GET /requests/preview?startDate&endDate[&excludeId] (requester): the days a range would deduct
+export const previewRequest: RouteHandler<PreviewQuery> = async (input, event): Promise<VacationDaysPreviewDto> => {
 	const { requests } = await getContainer();
-	const created = await requests.create(requireAuth(event), input);
-	return new Response(201, toVacationRequestDto(created));
+	return requests.preview(requireAuth(event), input);
 };
 
 // GET /requests/mine
 export const listMyRequests: RouteHandler<MyRequestsQuery> = async (input, event): Promise<VacationRequestDto[]> => {
-	const { requests } = await getContainer();
-	return (await requests.listMine(requireAuth(event), input)).map(toVacationRequestDto);
+	const container = await getContainer();
+	return toDtos(container, await container.requests.listMine(requireAuth(event), input));
 };
 
 // GET /requests (validator)
@@ -75,10 +97,10 @@ export const listRequests: RouteHandler<ListRequestsQuery> = async (
 	input,
 	event,
 ): Promise<PageDto<VacationRequestDto>> => {
-	const { requests } = await getContainer();
-	const { items, total } = await requests.list(requireAuth(event), input);
+	const container = await getContainer();
+	const { items, total } = await container.requests.list(requireAuth(event), input);
 	return {
-		items: items.map(toVacationRequestDto),
+		items: await toDtos(container, items),
 		total,
 		page: input.page,
 		pageSize: input.pageSize,
@@ -88,8 +110,10 @@ export const listRequests: RouteHandler<ListRequestsQuery> = async (
 
 // GET /requests/export (validator) -> text/csv
 export const exportRequests: RouteHandler<RequestFilters> = async (input, event) => {
-	const { requests } = await getContainer();
-	const csv = toRequestsCsv((await requests.listForExport(requireAuth(event), input)).map(toVacationRequestDto));
+	const container = await getContainer();
+	const csv = toRequestsCsv(
+		await toDtos(container, await container.requests.listForExport(requireAuth(event), input)),
+	);
 	// The framework's Response adds the CORS headers; it always JSON-encodes, so the CSV text is set afterwards.
 	const response = new Response(
 		200,
@@ -106,33 +130,38 @@ export const exportRequests: RouteHandler<RequestFilters> = async (input, event)
 
 // GET /requests/:id
 export const getRequest: RouteHandler<WithId> = async ({ id }, event): Promise<VacationRequestDetailDto> => {
-	const { requests } = await getContainer();
-	const { request, history } = await requests.getDetail(requireAuth(event), id);
-	return { ...toVacationRequestDto(request), history: history.map(toHistoryEntryDto) };
+	const container = await getContainer();
+	const { request, history } = await container.requests.getDetail(requireAuth(event), id);
+	const holidays = await container.holidays.calendarFor([request]);
+	return {
+		...toVacationRequestDto(request, holidays),
+		history: history.map(toHistoryEntryDto),
+		holidays: holidays.weekdayHolidaysBetween(request.startDate, request.endDate),
+	};
 };
 
 // PUT /requests/:id
 export const updateRequest: RouteHandler<WithId<VacationRequestInput>> = async ({ id, ...input }, event) => {
-	const { requests } = await getContainer();
-	return toVacationRequestDto(await requests.update(requireAuth(event), id, input));
+	const container = await getContainer();
+	return toDto(container, await container.requests.update(requireAuth(event), id, input));
 };
 
 // POST /requests/:id/cancel
 export const cancelRequest: RouteHandler<WithId> = async ({ id }, event) => {
-	const { requests } = await getContainer();
-	return toVacationRequestDto(await requests.cancel(requireAuth(event), id));
+	const container = await getContainer();
+	return toDto(container, await container.requests.cancel(requireAuth(event), id));
 };
 
 // POST /requests/:id/approve
 export const approveRequest: RouteHandler<WithId<ReviewInput>> = async ({ id, comment }, event) => {
-	const { requests } = await getContainer();
-	return toVacationRequestDto(await requests.approve(requireAuth(event), id, comment));
+	const container = await getContainer();
+	return toDto(container, await container.requests.approve(requireAuth(event), id, comment));
 };
 
 // POST /requests/:id/reject
 export const rejectRequest: RouteHandler<WithId<ReviewInput>> = async ({ id, comment }, event) => {
-	const { requests } = await getContainer();
-	return toVacationRequestDto(await requests.reject(requireAuth(event), id, comment));
+	const container = await getContainer();
+	return toDto(container, await container.requests.reject(requireAuth(event), id, comment));
 };
 
 // GET /requests/:id/conflicts (validator)

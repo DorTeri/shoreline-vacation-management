@@ -22,7 +22,7 @@ import { useDeepLinkDialog } from '@/composables/useDeepLinkDialog'
 import { formatRange, formatTimestampDate, today } from '@/lib/dates'
 import { isUuid, queryPage, queryString } from '@/lib/query'
 import { initials } from '@/lib/people'
-import { plural } from '@/lib/plural'
+import { plural, pluralDays } from '@/lib/plural'
 import { DEFAULT_SORT, isSortField, nextSort } from '@/lib/sorting'
 import { ALL, isRequestStatus, STATUS_META, STATUSES, type StatusFilter } from '@/lib/status'
 import { useNotificationsStore } from '@/stores/notifications'
@@ -210,7 +210,7 @@ async function exportCsv() {
                 <p class="font-semibold">{{ r.user?.fullName }}</p>
                 <p>
                   {{ formatRange(r.startDate, r.endDate) }}
-                  <span class="text-muted-foreground">· {{ plural(r.workingDays, 'day') }}</span>
+                  <span class="text-muted-foreground">· {{ pluralDays(r.workingDays) }}</span>
                 </p>
                 <p v-if="r.reason" class="truncate text-muted-foreground">{{ r.reason }}</p>
                 <StatusBadge :status="r.status" />
@@ -262,7 +262,7 @@ async function exportCsv() {
                   </div>
                 </TableCell>
                 <TableCell class="whitespace-nowrap">{{ formatRange(r.startDate, r.endDate) }}</TableCell>
-                <TableCell class="tabular-nums">{{ r.workingDays }}</TableCell>
+                <TableCell class="tabular-nums">{{ r.workingDays ?? '–' }}</TableCell>
                 <TableCell class="max-w-44 truncate text-muted-foreground xl:hidden 2xl:table-cell">{{
                   r.reason ?? '—'
                 }}</TableCell>

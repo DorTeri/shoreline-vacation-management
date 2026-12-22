@@ -10,4 +10,6 @@ export interface BalanceDto {
 	approvedDays: number;
 	pendingDays: number;
 	remainingDays: number;
+	/** The same days per month (index 0 = January), for the chart on "My requests". */
+	months: Array<{ month: number; approvedDays: number; pendingDays: number }>;
 }

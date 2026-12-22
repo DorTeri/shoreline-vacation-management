@@ -1,12 +1,13 @@
 import { EntityManager } from "typeorm";
 import { NotificationEntity, UserEntity } from "../database/entities";
-import { IsoDate, workingDays } from "../domain/dates";
+import { IsoDate } from "../domain/dates";
 import { NotificationType, Role } from "../domain/enums";
 import { EventBus, VacationEventType } from "./domainEvents";
 import { MAX_TEXT_LENGTH } from "../domain/limits";
+import { HolidayService } from "../services/HolidayService";
 
 /** Feature "in-app notifications": validators hear about new work, requesters about decisions. */
-export function registerNotificationSubscriber(bus: EventBus): void {
+export function registerNotificationSubscriber(bus: EventBus, holidays: HolidayService): void {
 	const span = (start: IsoDate, end: IsoDate) => (start === end ? start : `${start} → ${end}`);
 	const truncate = (message: string) => message.slice(0, MAX_TEXT_LENGTH.notificationMessage);
 
@@ -24,7 +25,9 @@ export function registerNotificationSubscriber(bus: EventBus): void {
 		m.getRepository(NotificationEntity).insert({ userId, type, message: truncate(message), requestId });
 
 	bus.subscribe(VacationEventType.SUBMITTED, async ({ request, actor }, m) => {
-		const days = workingDays(request.startDate, request.endDate);
+		// A request is only saved once its days are known, so the holidays are there.
+		const calendar = await holidays.calendar(request.startDate, request.endDate, m);
+		const days = calendar.workingDays(request.startDate, request.endDate);
 		await notifyValidators(
 			m,
 			NotificationType.REQUEST_SUBMITTED,

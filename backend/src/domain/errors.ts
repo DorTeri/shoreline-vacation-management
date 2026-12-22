@@ -20,6 +20,7 @@ export const ErrorCode = {
 	EMAIL_TAKEN: "EMAIL_TAKEN",
 	ALLOWANCE_BELOW_RESERVED: "ALLOWANCE_BELOW_RESERVED",
 	PENDING_REQUESTS_EXIST: "PENDING_REQUESTS_EXIST",
+	HOLIDAYS_UNAVAILABLE: "HOLIDAYS_UNAVAILABLE",
 	INTERNAL_ERROR: "INTERNAL_ERROR",
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -83,4 +84,20 @@ export class ConflictError extends DomainError {
 /** 422: well-formed input that breaks a business rule. */
 export class BusinessRuleError extends DomainError {
 	readonly status = 422;
+}
+
+/**
+ * 503: a calculation needs the public holidays of a year that has not been synchronized. The app never
+ * guesses "no holidays" for such a year: it says so, and the request can be retried once they are imported.
+ */
+export class HolidaysUnavailableError extends DomainError {
+	readonly status = 503;
+	constructor(readonly years: number[]) {
+		super(
+			ErrorCode.HOLIDAYS_UNAVAILABLE,
+			`Public holidays for ${years.join(", ")} have not been imported yet, so vacation days cannot be counted. ` +
+				"An administrator can import them with the holiday sync.",
+			{ years },
+		);
+	}
 }

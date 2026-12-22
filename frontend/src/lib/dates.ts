@@ -21,12 +21,6 @@ export const dayOfWeek = (d: IsoDate) => new Date(toMs(d)).getUTCDay() // 0 = Su
 export const isWeekend = (d: IsoDate) => [0, 6].includes(dayOfWeek(d))
 export const calendarDays = (start: IsoDate, end: IsoDate) => Math.round((toMs(end) - toMs(start)) / DAY_MS) + 1
 
-export function workingDays(start: IsoDate, end: IsoDate): number {
-  let count = 0
-  for (let d = start; d <= end; d = addDays(d, 1)) if (!isWeekend(d)) count++
-  return count
-}
-
 /** Monday of the week containing `d` (weeks start on Monday). */
 export const startOfWeek = (d: IsoDate) => addDays(d, -((dayOfWeek(d) + 6) % 7))
 export const startOfMonth = (d: IsoDate) => `${d.slice(0, 7)}-01`

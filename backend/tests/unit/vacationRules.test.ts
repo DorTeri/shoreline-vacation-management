@@ -98,7 +98,8 @@ describe("Rule 6: only validators approve or reject", () => {
 });
 
 describe("Feature: leave balance", () => {
-	const base = { allowance: 10, startDate: "2027-01-11", endDate: "2027-01-15" }; // 5 working days
+	// The days of the new request per year, already without weekends and public holidays.
+	const base = { allowance: 10, requestedByYear: new Map([[2027, 5]]) };
 
 	it("passes when the request fits", () => {
 		expect(() => assertWithinBalance({ ...base, usedByYear: new Map([[2027, 5]]) })).not.toThrow();
@@ -108,14 +109,9 @@ describe("Feature: leave balance", () => {
 		expect(error.code).toBe("INSUFFICIENT_BALANCE");
 		expect(error.details).toMatchObject({ year: 2027, requested: 5, remaining: 4 });
 	});
-	it("weekend days are free", () => {
+	it("a request that deducts nothing always fits", () => {
 		expect(() =>
-			assertWithinBalance({
-				allowance: 0,
-				startDate: "2027-01-16",
-				endDate: "2027-01-17",
-				usedByYear: new Map(),
-			}),
+			assertWithinBalance({ allowance: 0, requestedByYear: new Map(), usedByYear: new Map() }),
 		).not.toThrow();
 	});
 	it("checks each year separately for a range crossing New Year", () => {
@@ -123,8 +119,10 @@ describe("Feature: leave balance", () => {
 		const error = caught(() =>
 			assertWithinBalance({
 				allowance: 10,
-				startDate: "2027-12-27",
-				endDate: "2028-01-07",
+				requestedByYear: new Map([
+					[2027, 5],
+					[2028, 5],
+				]),
 				usedByYear: new Map([[2028, 8]]),
 			}),
 		);

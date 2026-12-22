@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { Landmark } from '@lucide/vue'
 import { toast } from 'vue-sonner'
-import { requestsApi, usersApi } from '@/api'
+import { requestsApi } from '@/api'
 import { toApiError } from '@/api/http'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -16,11 +17,11 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { useAsyncData } from '@/composables/useAsyncData'
-import { calendarDays, isValidDate, MAX_DATE, today, workingDays } from '@/lib/dates'
+import { formatDayMonth, isValidDate, MAX_DATE, today } from '@/lib/dates'
 import { plural } from '@/lib/plural'
+import { cn } from '@/lib/utils'
 import { validateRequestForm, type RequestFormErrors } from '@/lib/validation'
-import { REASON_MAX_LENGTH, type VacationRequest } from '@/types/api'
+import { REASON_MAX_LENGTH, type VacationDaysPreview, type VacationRequest } from '@/types/api'
 
 const props = defineProps<{
   /** Request to edit; omit to create. */
@@ -49,17 +50,6 @@ function resetForm() {
 
 watch(open, (isOpen) => isOpen && resetForm())
 
-// Balance of the year the vacation starts in (a request in January is checked against next year's allowance).
-// It only feeds the preview line, so a failure just hides the "days left" part.
-const balanceYear = computed(() => (isValidDate(form.startDate) ? Number(form.startDate.slice(0, 4)) : null))
-const { data: balance, reload: reloadBalance } = useAsyncData(() =>
-  balanceYear.value ? usersApi.myBalance(balanceYear.value) : Promise.resolve(null),
-)
-watch([open, balanceYear], ([isOpen, year]) => {
-  balance.value = null
-  if (isOpen && year) void reloadBalance()
-})
-
 // Keep the end date sensible when the start date moves past it.
 watch(
   () => form.startDate,
@@ -68,17 +58,51 @@ watch(
   },
 )
 
-const preview = computed(() => {
-  if (!isValidDate(form.startDate) || !isValidDate(form.endDate) || form.endDate < form.startDate) return null
-  const working = workingDays(form.startDate, form.endDate)
-  // When editing, the request's current days are already counted in that year's balance.
-  const alreadyCounted =
-    props.request && props.request.startDate.slice(0, 4) === balance.value?.year.toString()
-      ? props.request.workingDays
-      : 0
-  const remaining = balance.value ? balance.value.remainingDays + alreadyCounted - working : null
-  return { days: calendarDays(form.startDate, form.endDate), working, remaining, year: balance.value?.year }
+// The breakdown (weekends, public holidays, days deducted, what is left) comes from the server, which counts
+// exactly as it will on submit: the browser does not know the holidays and never guesses them.
+const preview = ref<VacationDaysPreview | null>(null)
+const previewError = ref<string | null>(null)
+const previewLoading = ref(false)
+const range = computed(() =>
+  open.value && isValidDate(form.startDate) && isValidDate(form.endDate) && form.endDate >= form.startDate
+    ? { startDate: form.startDate, endDate: form.endDate }
+    : null,
+)
+let previewTimer: ReturnType<typeof setTimeout> | undefined
+let previewSeq = 0
+
+async function loadPreview() {
+  const current = range.value
+  const seq = ++previewSeq
+  if (!current) return
+  previewLoading.value = true
+  previewError.value = null
+  try {
+    const result = await requestsApi.preview(current.startDate, current.endDate, props.request?.id)
+    if (seq === previewSeq) preview.value = result
+  } catch (error) {
+    if (seq !== previewSeq) return
+    preview.value = null
+    previewError.value = toApiError(error).message
+  } finally {
+    if (seq === previewSeq) previewLoading.value = false
+  }
+}
+
+watch(range, (current, previous) => {
+  clearTimeout(previewTimer)
+  if (!current) {
+    previewSeq++ // ignore an answer still on its way
+    preview.value = null
+    previewError.value = null
+    previewLoading.value = false
+    return
+  }
+  if (current.startDate === previous?.startDate && current.endDate === previous?.endDate) return
+  // Typing a date fires on every keystroke: wait until it settles.
+  previewTimer = setTimeout(loadPreview, 250)
 })
+onBeforeUnmount(() => clearTimeout(previewTimer))
 
 async function submit() {
   serverError.value = null
@@ -153,27 +177,59 @@ async function submit() {
           <p v-if="fieldErrors.reason" class="text-xs text-destructive">{{ fieldErrors.reason }}</p>
         </div>
 
-        <dl v-if="preview" class="grid grid-cols-2 gap-3 rounded-lg bg-muted px-3 py-2.5 text-sm" aria-live="polite">
-          <div>
-            <dt class="text-xs text-muted-foreground">Vacation days</dt>
-            <dd class="font-semibold tabular-nums">
-              {{ preview.working }}
-              <span class="text-xs font-normal text-muted-foreground">
-                of {{ plural(preview.days, 'calendar day') }}
-              </span>
-            </dd>
-          </div>
-          <div v-if="preview.remaining !== null">
-            <template v-if="preview.remaining < 0">
-              <dt class="text-xs text-destructive">Over your {{ preview.year }} balance by</dt>
-              <dd class="font-semibold text-destructive tabular-nums">{{ plural(-preview.remaining, 'day') }}</dd>
-            </template>
-            <template v-else>
-              <dt class="text-xs text-muted-foreground">Left in {{ preview.year }} after this</dt>
-              <dd class="font-semibold tabular-nums">{{ plural(preview.remaining, 'day') }}</dd>
-            </template>
-          </div>
-        </dl>
+        <section
+          v-if="range"
+          class="rounded-lg bg-muted px-3 py-2.5 text-sm"
+          aria-live="polite"
+          aria-label="Vacation days"
+          data-testid="days-breakdown"
+        >
+          <p v-if="previewError" class="flex flex-wrap items-center gap-x-2 text-destructive" role="alert">
+            Couldn't count the vacation days: {{ previewError }}
+            <button type="button" class="font-medium underline underline-offset-2" @click="loadPreview">
+              Try again
+            </button>
+          </p>
+          <p v-else-if="!preview" class="text-muted-foreground">Counting vacation days…</p>
+          <template v-else>
+            <dl :class="cn('grid grid-cols-[1fr_auto] gap-x-4 gap-y-1', previewLoading && 'opacity-60')">
+              <dt class="text-muted-foreground">Calendar days</dt>
+              <dd class="text-right tabular-nums">{{ preview.calendarDays }}</dd>
+              <dt class="text-muted-foreground">Weekend days</dt>
+              <dd class="text-right tabular-nums">{{ preview.weekendDays }}</dd>
+              <dt class="text-muted-foreground">Public holidays on weekdays</dt>
+              <dd class="text-right tabular-nums">{{ preview.holidays.length }}</dd>
+              <template v-if="preview.holidays.length">
+                <dd class="col-span-2 -mt-0.5 mb-1 space-y-0.5 text-xs text-violet-800" data-testid="preview-holidays">
+                  <span v-for="h in preview.holidays" :key="h.date" class="flex items-center gap-1.5">
+                    <Landmark class="size-3 shrink-0" aria-hidden="true" />{{ h.name }} ·
+                    {{ formatDayMonth(h.date) }}
+                  </span>
+                </dd>
+              </template>
+              <dt class="border-t pt-1 font-medium">Deducted from your allowance</dt>
+              <dd class="border-t pt-1 text-right font-semibold tabular-nums" data-testid="deducted-days">
+                {{ plural(preview.deductedDays, 'day') }}
+              </dd>
+              <template v-for="y in preview.years" :key="y.year">
+                <template v-if="y.remainingAfter < 0">
+                  <dt class="text-destructive">Over your {{ y.year }} allowance by</dt>
+                  <dd class="text-right font-semibold text-destructive tabular-nums">
+                    {{ plural(-y.remainingAfter, 'day') }}
+                  </dd>
+                </template>
+                <template v-else>
+                  <dt class="text-muted-foreground">
+                    Left in {{ y.year }} after this<span v-if="preview.years.length > 1">
+                      ({{ y.deductedDays }} counted in {{ y.year }})</span
+                    >
+                  </dt>
+                  <dd class="text-right font-semibold tabular-nums">{{ plural(y.remainingAfter, 'day') }}</dd>
+                </template>
+              </template>
+            </dl>
+          </template>
+        </section>
 
         <Alert v-if="serverError" variant="destructive">
           <AlertDescription>{{ serverError }}</AlertDescription>

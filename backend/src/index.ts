@@ -24,7 +24,16 @@ export const handler = async (event: LambdaEvent, context: Context): Promise<API
 	return dispatch(event);
 };
 
-// `npm run dev` => local HTTP server simulating API Gateway (port = 3rd argument, default 8888).
+// `npm start` / `npm run dev` => prepare the database once, then a local HTTP server simulating API Gateway
+// (port = 3rd argument, default 8888). The Lambda handler above never runs this: see src/startup.ts.
 if (process.argv.includes("--local")) {
-	startDevServer(handler);
+	envReady
+		// Loaded only here, so a Lambda cold start never evaluates the startup or seed code.
+		.then(() => import("./startup"))
+		.then(({ initialize }) => initialize())
+		.then(() => startDevServer(handler))
+		.catch((error) => {
+			console.error("[startup] could not prepare the database:", error);
+			process.exit(1);
+		});
 }

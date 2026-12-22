@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { X } from '@lucide/vue'
+import { Landmark, X } from '@lucide/vue'
 import { computed, watch } from 'vue'
 import { requestsApi, statsApi } from '@/api'
 import UsageBar from '@/components/common/UsageBar.vue'
@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { formatDateTime, formatLongDate } from '@/lib/dates'
-import { plural } from '@/lib/plural'
+import { plural, pluralDays } from '@/lib/plural'
 import { STATUS_META } from '@/lib/status'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth'
@@ -115,15 +115,25 @@ async function onReviewed(updated: VacationRequest) {
         <div class="rounded-lg bg-muted/60 p-3">
           <dt class="text-xs text-muted-foreground">Vacation days</dt>
           <dd class="font-semibold">
-            {{ plural(detail.workingDays, 'day') }}
+            {{ pluralDays(detail.workingDays) }}
             <span v-if="detail.days !== detail.workingDays" class="block text-xs font-normal text-muted-foreground"
-              >{{ plural(detail.days, 'calendar day') }} with the weekend</span
+              >of {{ plural(detail.days, 'calendar day') }}</span
             >
           </dd>
         </div>
         <div class="rounded-lg bg-muted/60 p-3">
           <dt class="text-xs text-muted-foreground">Status</dt>
           <dd class="mt-0.5"><StatusBadge :status="detail.status" /></dd>
+        </div>
+        <div
+          v-if="detail.holidays.length"
+          class="col-span-2 rounded-lg bg-violet-50 p-3 text-violet-900"
+          data-testid="detail-holidays"
+        >
+          <dt class="text-xs font-medium">Public holidays, not deducted</dt>
+          <dd v-for="h in detail.holidays" :key="h.date" class="flex items-center gap-1.5">
+            <Landmark class="size-3.5 shrink-0" aria-hidden="true" />{{ h.name }} · {{ formatLongDate(h.date) }}
+          </dd>
         </div>
         <div v-if="detail.reason" class="col-span-2 rounded-lg bg-muted/60 p-3">
           <dt class="text-xs text-muted-foreground">Reason</dt>

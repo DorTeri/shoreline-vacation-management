@@ -200,7 +200,8 @@ describe("Feature: employee management", () => {
 
 		it("refuses an allowance below the days reserved this year, and accepts exactly that many", async () => {
 			const { employee } = await hireAndSignIn(validator);
-			const mon = monday(2);
+			// monday(2) is Easter Monday 2027-03-29, a public holiday: this test is about something else.
+			const mon = monday(3);
 			await insertRequest(employee.id, mon, addDays(mon, 4), RequestStatus.APPROVED); // 5 working days
 			await insertRequest(employee.id, addDays(mon, 7), addDays(mon, 9), RequestStatus.PENDING); // 3
 			await insertRequest(employee.id, addDays(mon, 14), addDays(mon, 18), RequestStatus.REJECTED); // ignored
@@ -229,7 +230,8 @@ describe("Feature: employee management", () => {
 
 		it("is the allowance the balance rule uses for new requests", async () => {
 			const { employee, token } = await hireAndSignIn(validator);
-			const mon = monday(2);
+			// monday(2) is Easter Monday 2027-03-29, a public holiday: this test is about something else.
+			const mon = monday(3);
 			const first = await call("POST", "/requests", {
 				token,
 				body: { startDate: mon, endDate: addDays(mon, 4) },

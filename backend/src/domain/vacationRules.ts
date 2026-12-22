@@ -1,4 +1,4 @@
-import { calendarDays, IsoDate, workingDaysByYear } from "./dates";
+import { calendarDays, IsoDate } from "./dates";
 import { RequestStatus, Role } from "./enums";
 import { BusinessRuleError, ConflictError, ErrorCode, ForbiddenError } from "./errors";
 
@@ -144,12 +144,12 @@ function assertRole(actual: Role, required: Role, message: string): void {
 /** Feature "leave balance": the request must fit in the yearly allowance of working days. */
 export function assertWithinBalance(input: {
 	allowance: number;
-	startDate: IsoDate;
-	endDate: IsoDate;
+	/** Chargeable days of the new request per year (weekends and public holidays already left out). */
+	requestedByYear: Map<number, number>;
 	/** Working days already taken by the user's other pending/approved requests, per year. */
 	usedByYear: Map<number, number>;
 }): void {
-	for (const [year, requested] of workingDaysByYear(input.startDate, input.endDate)) {
+	for (const [year, requested] of input.requestedByYear) {
 		const used = input.usedByYear.get(year) ?? 0;
 		const remaining = Math.max(input.allowance - used, 0);
 		if (requested > remaining) {

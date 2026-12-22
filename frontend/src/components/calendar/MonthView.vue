@@ -1,20 +1,21 @@
 <script setup lang="ts">
-import { Flame } from '@lucide/vue'
+import { Flame, Landmark } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { buildMonthGrid, isBusy } from '@/lib/calendar'
 import { formatLongDate } from '@/lib/dates'
 import { STATUS_META } from '@/lib/status'
 import { cn } from '@/lib/utils'
-import type { CalendarEntry, IsoDate } from '@/types/api'
+import type { CalendarEntry, IsoDate, PublicHoliday } from '@/types/api'
 import CalendarChip from './CalendarChip.vue'
 
-const props = defineProps<{ date: IsoDate; entries: CalendarEntry[] }>()
+const props = defineProps<{ date: IsoDate; entries: CalendarEntry[]; holidays: PublicHoliday[] }>()
 const emit = defineEmits<{ select: [CalendarEntry]; showWeek: [IsoDate] }>()
 
 const MAX_VISIBLE = 3
 const MAX_DOTS = 4
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const weeks = computed(() => buildMonthGrid(props.date, props.entries))
+const holidayOn = computed(() => new Map(props.holidays.map((h) => [h.date, h.name])))
 
 // Phones: a cell is too narrow for names, so it shows one coloured dot per person
 // and tapping the day lists that day's people under the grid.
@@ -42,8 +43,10 @@ watch(
               isBusy(day) && day.inMonth && 'bg-rose-50/40',
               !day.inMonth && 'bg-muted/40 text-muted-foreground',
               day.isWeekend && day.inMonth && 'bg-muted/20',
+              holidayOn.has(day.date) && 'bg-violet-50/70',
             )
           "
+          :data-holiday="holidayOn.get(day.date)"
         >
           <div class="flex items-center justify-between">
             <span
@@ -66,6 +69,16 @@ watch(
             </span>
           </div>
 
+          <p
+            v-if="holidayOn.has(day.date)"
+            class="flex items-center gap-1 text-[11px] leading-tight font-medium text-violet-800"
+            :title="`Public holiday: ${holidayOn.get(day.date)}`"
+          >
+            <Landmark class="size-3 shrink-0" aria-hidden="true" />
+            <span class="sr-only">Public holiday: </span>
+            <span class="hidden truncate sm:inline">{{ holidayOn.get(day.date) }}</span>
+          </p>
+
           <!-- Phones: the ::after stretches the tap target over the whole cell, day number included -->
           <button
             type="button"
@@ -75,7 +88,7 @@ watch(
                 selectedDate === day.date && 'ring-2 ring-primary/60',
               )
             "
-            :aria-label="`${formatLongDate(day.date)}: ${day.entries.length} ${day.entries.length === 1 ? 'person' : 'people'} off`"
+            :aria-label="`${formatLongDate(day.date)}${holidayOn.has(day.date) ? ` (public holiday: ${holidayOn.get(day.date)})` : ''}: ${day.entries.length} ${day.entries.length === 1 ? 'person' : 'people'} off`"
             :aria-pressed="selectedDate === day.date"
             @click="selectedDate = day.date"
           >
@@ -113,6 +126,12 @@ watch(
     <section class="rounded-xl border bg-card p-3 sm:hidden" aria-live="polite">
       <template v-if="selectedDay">
         <h3 class="mb-2 text-sm font-medium">{{ formatLongDate(selectedDay.date) }}</h3>
+        <p
+          v-if="holidayOn.has(selectedDay.date)"
+          class="mb-2 flex items-center gap-1.5 rounded-md bg-violet-50 px-2 py-1 text-sm text-violet-900"
+        >
+          <Landmark class="size-3.5" aria-hidden="true" />Public holiday: {{ holidayOn.get(selectedDay.date) }}
+        </p>
         <div v-if="selectedDay.entries.length" class="space-y-1">
           <CalendarChip
             v-for="entry in selectedDay.entries"

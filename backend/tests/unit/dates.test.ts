@@ -5,6 +5,7 @@ import {
 	isIsoDate,
 	isWeekend,
 	todayIn,
+	weekdayHolidaysIn,
 	workingDays,
 	workingDaysByMonth,
 	workingDaysByYear,
@@ -79,6 +80,50 @@ describe("dates", () => {
 		expect(byYear.size).toBe(100);
 		expect(byYear.get(2027)).toBe(261);
 		expect(performance.now() - startedAt).toBeLessThan(50);
+	});
+
+	it("leaves out public holidays on weekdays, never a weekend holiday twice", () => {
+		// 2027: Mon 03-29 Easter Monday, Sat 05-01, Thu 05-06, Sat 05-08, Mon 05-17.
+		const holidays = ["2027-03-29", "2027-05-01", "2027-05-06", "2027-05-08", "2027-05-17"];
+		expect(workingDays("2027-03-29", "2027-04-02", holidays)).toBe(4);
+		expect(workingDays("2027-05-01", "2027-05-09", holidays)).toBe(4); // 8 May is a Saturday
+		expect(workingDays("2027-05-06", "2027-05-06", holidays)).toBe(0); // one-day vacation on a holiday
+		expect(workingDays("2027-03-30", "2027-04-30", holidays)).toBe(24); // holidays just outside the range
+		expect(weekdayHolidaysIn("2027-04-26", "2027-05-31", holidays)).toEqual(["2027-05-06", "2027-05-17"]);
+		expect(workingDaysByYear("2027-03-29", "2027-04-02", holidays)).toEqual(new Map([[2027, 4]]));
+		expect(workingDaysByMonth("2027-04-26", "2027-05-21", 2027, holidays).slice(3, 5)).toEqual([5, 13]);
+	});
+
+	it("counts holidays like a day-by-day count, for any range", () => {
+		// Every 3rd day of 2027 a "holiday": many of them on weekends, many on weekdays.
+		const holidays: string[] = [];
+		for (let d = "2027-01-01"; d <= "2027-12-31"; d = addDays(d, 3)) holidays.push(d);
+		const naive = (start: string, end: string) => {
+			let count = 0;
+			for (let d = start; d <= end; d = addDays(d, 1)) if (!isWeekend(d) && !holidays.includes(d)) count++;
+			return count;
+		};
+		for (let offset = 0; offset < 30; offset += 4) {
+			for (let length = 1; length <= 60; length += 7) {
+				const start = addDays("2027-02-01", offset);
+				const end = addDays(start, length - 1);
+				expect(workingDays(start, end, holidays), `${start}..${end}`).toBe(naive(start, end));
+			}
+		}
+	});
+
+	it("stays fast with a century of holidays: only the holidays inside the range are visited", () => {
+		const holidays: string[] = [];
+		for (let year = 2000; year <= 2099; year++) {
+			for (const md of ["01-01", "05-01", "05-08", "07-14", "08-15", "11-01", "11-11", "12-25"]) {
+				holidays.push(`${year}-${md}`);
+			}
+		}
+		const startedAt = performance.now();
+		for (let i = 0; i < 10_000; i++) workingDays("2050-03-01", "2050-03-31", holidays);
+		const byYear = workingDaysByYear("2000-01-01", "2099-12-31", holidays);
+		expect(byYear.size).toBe(100);
+		expect(performance.now() - startedAt).toBeLessThan(200);
 	});
 
 	it("computes today in the configured time zone, not UTC", () => {

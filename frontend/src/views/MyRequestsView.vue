@@ -28,9 +28,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { useDeepLinkDialog } from '@/composables/useDeepLinkDialog'
-import { daysBetween, monthlyUsage, nextTimeOff } from '@/lib/analytics'
+import { daysBetween, nextTimeOff } from '@/lib/analytics'
 import { formatLongDate, formatRange, formatTimestampDate, today } from '@/lib/dates'
-import { plural } from '@/lib/plural'
+import { pluralDays } from '@/lib/plural'
 import { DEFAULT_SORT, nextSort, sortRequests } from '@/lib/sorting'
 import { ALL, STATUS_META, STATUSES, type StatusFilter } from '@/lib/status'
 import { useNotificationsStore } from '@/stores/notifications'
@@ -121,7 +121,8 @@ const MONTH_NAMES = [
   'November',
   'December',
 ]
-const months = computed(() => monthlyUsage(requests.value ?? [], balanceYear.value))
+// From the server, like the balance: weekends and public holidays are already left out.
+const months = computed(() => balance.value?.months ?? [])
 const monthMax = computed(() => Math.max(...months.value.map((m) => m.approvedDays + m.pendingDays), 1))
 
 function openCreate() {
@@ -199,7 +200,7 @@ async function confirmCancel() {
           </div>
           <div class="flex items-center gap-2">
             <StatusBadge :status="upcoming.status" />
-            <span class="text-sm text-muted-foreground">{{ plural(upcoming.workingDays, 'vacation day') }}</span>
+            <span class="text-sm text-muted-foreground">{{ pluralDays(upcoming.workingDays, 'vacation day') }}</span>
             <button class="ml-auto text-sm font-medium text-teal-700 hover:underline" @click="openDetail(upcoming.id)">
               Details
             </button>
@@ -214,7 +215,7 @@ async function confirmCancel() {
       </section>
       <section class="hidden flex-col rounded-xl border bg-card p-5 sm:flex" aria-labelledby="per-month">
         <h2 id="per-month" class="text-sm font-semibold">Days per month · {{ balanceYear }}</h2>
-        <Skeleton v-if="requests === null" class="mt-4 h-24 w-full" />
+        <Skeleton v-if="!balance" class="mt-4 h-24 w-full" />
         <div v-else class="mt-4 flex flex-1 flex-col justify-end">
           <div class="flex h-20 items-end gap-1">
             <div
@@ -281,7 +282,7 @@ async function confirmCancel() {
             <div class="min-w-0 space-y-1 text-sm">
               <p class="font-medium">{{ formatRange(r.startDate, r.endDate) }}</p>
               <p class="text-muted-foreground">
-                {{ plural(r.workingDays, 'working day') }} · submitted {{ formatTimestampDate(r.createdAt) }}
+                {{ pluralDays(r.workingDays, 'working day') }} · submitted {{ formatTimestampDate(r.createdAt) }}
               </p>
               <p v-if="r.reason" class="truncate text-muted-foreground">{{ r.reason }}</p>
               <StatusBadge :status="r.status" />
@@ -307,7 +308,7 @@ async function confirmCancel() {
           <TableBody>
             <TableRow v-for="r in visible" :key="r.id">
               <TableCell class="pl-4 font-medium">{{ formatRange(r.startDate, r.endDate) }}</TableCell>
-              <TableCell class="tabular-nums">{{ r.workingDays }}</TableCell>
+              <TableCell class="tabular-nums">{{ r.workingDays ?? '–' }}</TableCell>
               <TableCell class="max-w-56 truncate text-muted-foreground">{{ r.reason ?? '—' }}</TableCell>
               <TableCell>
                 <StatusBadge :status="r.status" />

@@ -7,6 +7,8 @@ A web app to request and validate vacations, with two roles:
 
 Both roles share a **team calendar** (month, week and a per-person timeline). Validators can approve or reject pending requests straight from it, and land on a **team overview**: what is waiting, who is off, and how the allowance is being used.
 
+Vacation days are working days: weekends and the **public holidays of metropolitan France**, imported from the French government's official calendar, are not deducted.
+
 The interface has its own look, *Shoreline*: a sunrise over the sea on the sign-in page, a teal palette and a sun-on-the-horizon mark.
 
 | Sign in | Team overview (validator) |
@@ -43,12 +45,14 @@ backend/                 Node.js API on the Common Event Framework
     handlers/            thin adapters: one DTO parser + one handler per route
     dto/                 zod request schemas, response DTO mappers, CSV
     domain/              pure business rules, dates, errors, enums, limits (no I/O)
-    services/            use cases: requests, calendar, balance, auth, notifications, users, employees, stats
+    services/            use cases: requests, calendar, balance, auth, notifications, users, employees, stats, holidays
     events/              in-process domain events -> audit trail + notifications
-    database/            entities, migrations, shared queries, create/migrate/seed scripts
+    database/            entities, migrations, shared queries, create/migrate/seed/sync-holidays scripts
+    startup.ts           what a local start does before serving: database, migrations, demo data, holidays
     container.ts         composition root (manual dependency injection)
-  tests/unit             rules, dates, CSV, route policies
+  tests/unit             rules, dates, holidays, CSV, route policies
   tests/integration      the real Lambda handler + PostgreSQL
+  tests/fixtures         real public holidays 2026-2028, recorded from the official API
 frontend/                Vue 3 application
   src/api                axios instance + typed API modules
   src/types              API types and enum constants (mirror the backend DTOs)
@@ -75,13 +79,23 @@ cd backend
 npm install
 cp .env.example .env        # PowerShell: Copy-Item .env.example .env
 # edit .env: DB_USER / DB_PASSWORD (and DB_HOST / DB_PORT) for your PostgreSQL
-npm run db:setup            # creates the database, runs the migrations, seeds demo data
-npm run dev                 # API on http://localhost:3000 (watch mode)
+npm run dev                 # prepares the database, then the API on http://localhost:3000 (watch mode)
 ```
 
-- `db:setup` runs `db:create`, `db:migrate` and `db:seed`; each can also be run alone.
-- `npm run db:seed` resets the demo data at any time. Seeded dates are relative to today, so the calendar always has something to show.
-- After pulling new code, `npm run db:migrate` applies new migrations and keeps your data.
+`npm run dev` and `npm start` prepare everything before accepting requests, in this order:
+
+1. Create the database named in `.env` if it does not exist, and connect.
+2. Apply pending migrations.
+3. If the database has **no users at all**, add the demo data. An existing database is never reset or changed: employees, requests and allowances stay as they are. Nothing is seeded when `NODE_ENV=production`.
+4. Import the public holidays of this year and next year if they are not there yet (official API, 5 s timeout). If the API cannot be reached, the server starts anyway and says so; what is stored is kept, and anything that needs a missing year answers `503 HOLIDAYS_UNAVAILABLE` until a later start or `npm run db:sync-holidays` imports it.
+
+Each step is safe to repeat, so a second start changes nothing and does not call the API. The log shows what each step did.
+
+The manual commands still exist:
+- `npm run db:setup` runs `db:create`, `db:migrate`, `db:seed` and `db:sync-holidays`; each can also be run alone.
+- `npm run db:seed` **resets** the demo data (it deletes every user and request first). Seeded dates are relative to today, so the calendar always has something to show.
+- `npm run db:sync-holidays` imports or refreshes public holidays (see [feature 7](#7-public-holidays)).
+- After pulling new code, `npm run db:migrate` applies new migrations and keeps your data (a start does it too).
 - API docs (the framework's Swagger UI): **http://localhost:3000/doc**. Health check: `GET /health`.
 
 ### 2. Frontend
@@ -116,7 +130,8 @@ Password for every account: **`Password123!`**. In development, the login page h
 | Format | `npm run format` / `npm run format:check` | `npm run format` / `npm run format:check` |
 | Test | `npm test` / `npm run test:unit` | `npm test` |
 | Build | `npm run build` (`cef-build` bundle in `dist/`, run it with `node dist/index.js --local 3000`) | `npm run build` |
-| Other | `npm run codegen` (regenerate the handler registry after changing `root.yaml`), `npm run db:migrate:revert` | |
+| Database | `npm run db:setup`, `db:create`, `db:migrate`, `db:migrate:revert`, `db:seed` (reset), `db:sync-holidays [-- 2026 2027]` | |
+| Other | `npm run codegen` (regenerate the handler registry after changing `root.yaml`) | |
 
 GitHub Actions (`.github/workflows/ci.yml`) runs type-check, lint, format check, tests and build for both apps. The backend job uses the PostgreSQL that ships with the Ubuntu runner, so there is no Docker there either.
 
@@ -124,17 +139,18 @@ GitHub Actions (`.github/workflows/ci.yml`) runs type-check, lint, format check,
 
 ```bash
 cd backend
-npm test            # 152 tests: 45 unit + 107 integration (needs PostgreSQL, nothing to set up by hand)
+npm test            # 193 tests: 58 unit + 135 integration (needs PostgreSQL, nothing to set up by hand)
 npm run test:unit   # unit tests only, no database
 
 cd frontend
-npm test            # 60 tests
+npm test            # 65 tests
 ```
 
 **Backend.** The integration tests use their own database, **`vacation_management_test`**, which is created and migrated before the run with the credentials from `backend/.env`. They never touch the demo database. Every test starts from empty tables.
 
 - **Real pipeline.** They call the real Lambda handler with a `CommonEvent`, exactly as the framework's dev server does, so every test goes through routing (`root.yaml`), route policy, DTO parsing, services and PostgreSQL. There is no HTTP server and nothing is mocked.
 - **Fixed date.** "Today" is a fixed date (2027-03-10) injected into the container, so the tests give the same result at midnight, at New Year or in any time zone. A test can move it (`setToday`) to check year boundaries.
+- **No network.** Every test file starts with the real public holidays of 2026-2028, recorded once from the official API (`tests/fixtures/holidays-metropole.json`) and loaded through the normal sync code with a fake API. The container's holiday client fails the test if anything tries to reach the network. Sync and startup tests use the same fake to simulate outages, timeouts, invalid answers and uncovered years.
 
 **Frontend.** These tests cover:
 - the router guard (no access without a session, role redirects);
@@ -146,8 +162,9 @@ npm test            # 60 tests
 - the employee form (validation, server errors shown on the right field) and the employees page (search, refused deactivation);
 - sorting (column toggling, the same order rules as the server) and the sortable column header;
 - the notifications store (a new notification tells the open lists to reload);
-- the calendar grid and the month timeline;
-- the overview analytics (working days per month, next time off, who is off, crowded days).
+- the calendar grid and the month timeline, and public holidays in the month and week views;
+- the request form's day breakdown (what the server computed, holidays named, an error with Try again when the count fails);
+- the overview analytics (next time off, who is off, crowded days).
 
 ### Business rules: where they are enforced and tested
 
@@ -162,15 +179,15 @@ npm test            # 60 tests
 
 ## My features
 
-The brief asks for five; employee management and the team overview were added last.
+The brief asks for five. Employee management and public holidays were added last; the team overview came with the Shoreline redesign and is described after them.
 
 ### 1. Leave balance (yearly allowance in working days)
 
 - **What it does**:
-  - Each user has a yearly allowance (25 working days in the seed). Pending and approved requests use it up; weekends don't count.
+  - Each user has a yearly allowance (25 working days in the seed). Pending and approved requests use it up; weekends and public holidays don't count.
   - The backend refuses a request that doesn't fit (`422 INSUFFICIENT_BALANCE`), on create and on edit.
   - A request that crosses New Year is checked against each year separately.
-  - The request form shows a live preview: the vacation days the dates use, and what is left in that year after them. The balance card can switch between this year and next year.
+  - The request form shows a live breakdown computed by the server: calendar days, weekend days, public holidays, the days deducted, and what is left in each year after them. The balance card can switch between this year and next year.
 - **Why**: without it, nothing stops someone from asking for 60 days, and the validator has to do the maths by hand. The rule belongs in the backend.
 - **Try it**: sign in as Alice, click *New request*, pick dates and watch the preview. Ask for more than what's left and the server refuses. API: `GET /me/balance?year=2027`.
 
@@ -229,7 +246,35 @@ The brief asks for five; employee management and the team overview were added la
   - Reactivation restores access, with all history intact.
 - **Try it**: as Claire, open *Employees* and click *New employee*. Give the new employee 12 days, then sign in as them: the balance card shows 12. Submit a 5-day request. As Claire, try lowering the allowance to 4: refused. Try deactivating: refused while the request is pending. Reject the request, deactivate, and the employee's open session ends. API: `GET /employees`, `POST /employees`, `PUT /employees/:id`, `POST /employees/:id/deactivate`, `POST /employees/:id/reactivate`.
 
-### 7. Team overview and analytics
+### 7. Public holidays
+
+- **What it does**:
+  - Public holidays of **metropolitan France** are imported from the French government's official calendar and stored in PostgreSQL.
+  - A holiday that falls on a weekday is not deducted from the allowance. A holiday on a Saturday or Sunday is already a weekend day, so it is not removed twice.
+  - The same count is used everywhere: creating and editing a request, the balance (pending and approved), the allowance check, a validator's allowance change, requests crossing New Year, the calendar's request details, the overview, the CSV export and the notifications.
+  - The request form shows the breakdown, as the server computes it: calendar days, weekend days, the public holidays on weekdays (name and date), the days deducted and what is left. `GET /requests/preview?startDate&endDate[&excludeId]`.
+  - The calendar marks each holiday on its day in the month, week and timeline views, with its name, a violet tint and a landmark icon, which nothing else uses, and a legend entry. On phones, tapping a tinted day names the holiday under the grid.
+  - Example: Monday 14 August 2028 off, Tuesday 15 August is Assumption, Wednesday 16 August off → **3 calendar days, 2 deducted**.
+- **Why**: in France an employee never spends a vacation day on 14 July. Without holidays, a week with Easter Monday cost 5 days instead of 4, and the validator had to correct it by hand.
+- **Source and region**:
+  - `https://calendrier.api.gouv.fr/jours-feries/metropole/{year}.json`, published by the French government (Etalab). No key, no account. The answer is `{ "YYYY-MM-DD": "name" }`; the names are the official French ones (*Lundi de Pâques*).
+  - The zone is fixed to `metropole` (`HOLIDAY_ZONE` in `domain/holidays.ts`), matching the default `APP_TIMEZONE`, Europe/Paris. There is one calendar for the whole team; Alsace-Moselle and the overseas departments, which have extra holidays, are not handled.
+  - Every holiday the API lists counts as a non-working day. The API covers about 20 years back and 5 ahead; outside that it answers 404 (checked: 2000-2031 answer, 2032 does not).
+- **Storage**: two tables, created by migration `1766700000000-PublicHolidays`:
+  - `public_holidays (date PK, name)`: the date as key, so a day can't be stored twice;
+  - `public_holiday_years (year PK, holiday_count, synced_at)`: the years that were imported. This is how "no data for 2029" differs from "2029 has no holidays".
+- **Sync**: `npm run db:sync-holidays` imports this year and next year; `npm run db:sync-holidays -- 2025 2026` imports given years (2000-2099).
+  - The answer is validated before anything is written: an object of real dates of that year with non-empty names, 1 to 30 of them. An HTML error page, a date from another year or an empty answer is refused.
+  - A year is replaced as a whole, in one transaction, only with a valid answer: it is never partly replaced. Running the sync again changes nothing (no duplicates), and a correction from the provider replaces that year.
+  - A network error, a timeout (5 s), an HTTP error or an invalid answer leaves that year exactly as it was. A 404 marks the year as not published. The command prints one line per year and exits with code 1 if a year was not imported.
+  - A local start imports this year and next year when they are missing. There are no workers, queues or schedules, and the API is never called while handling a vacation request: requests only read the database.
+- **Years without data**: the app never guesses. Creating or editing a request, the form's breakdown, a balance, the overview and an allowance change that need such a year answer `503 HOLIDAYS_UNAVAILABLE`, naming the years and how to import them. Lists, the calendar and the CSV still load: a request in such a year shows its day count as "–", and the calendar says that year's holidays are not imported.
+- **Effect on existing requests**: vacation days are never stored; they are derived from the dates and the stored holidays each time. So:
+  - importing holidays for the first time lowers the days of existing requests that contain a weekday holiday, and their balances with them; dates, statuses and history do not change;
+  - if the provider later corrects a year and it is synced again, every request and balance of that year follows. An approved request is not re-checked against the allowance, so in the rare case where a correction adds a holiday, the balance only goes up; if one is removed, a balance can go below zero and shows 0 left, and the validator sees it.
+- **Try it**: sign in as Alice, click *New request* and pick a week with a holiday: the breakdown names it and deducts one day less. In the calendar, go to May: 1 and 8 May fall on Saturdays in 2027, Ascension and Whit Monday are marked on their weekdays. From the command line: `npm run db:sync-holidays`.
+
+### Also: team overview and analytics (part of the Shoreline redesign)
 
 - **What it does**:
   - Validators land on an *Overview* page showing four headline numbers: pending requests (and how long the oldest has waited), who is off today, days approved this year, and crowded days (3 or more people off) in the next 30 days.
@@ -242,7 +287,7 @@ The brief asks for five; employee management and the team overview were added la
   - Requesters see their balance as a ring, a countdown to their next time off and their days per month.
 - **Why**: the validator should see where attention is needed without opening four pages, and a requester should see at a glance what is left and what is next.
 - **How**:
-  - One validator-only endpoint, `GET /stats/overview?year=2027`, counts working days per month and per person with the same rules as the balance.
+  - One validator-only endpoint, `GET /stats/overview?year=2027`, counts working days per month and per person with the same rules as the balance, public holidays included. The requester's chart uses the months returned by `GET /me/balance`.
   - A request that crosses a month or New Year is split between them.
   - The two-week grid and the crowded days reuse the calendar API.
   - Everything reloads when a notification arrives.
@@ -279,12 +324,14 @@ The brief asks for five; employee management and the team overview were added la
 **Dates are strings.**
 - Vacation dates are calendar dates, so they stay `YYYY-MM-DD` from the API to the `date` column. The `pg` parser for `date` is overridden so the driver never turns them into time-zone-shifted JS `Date`s.
 - "Today" is computed in `APP_TIMEZONE`.
-- Working days are counted in constant time (full weeks plus at most six days), so a very long range can't block the event loop.
+- Working days are counted in constant time (full weeks plus at most six days), then the weekday holidays inside the range are subtracted. A binary search finds the first one, so only the holidays inside the range are visited and a very long range can't block the event loop.
 - Dates must fall between 2000 and 2099. This is a technical input bound, not a business rule.
 
 **Pending requests whose start date has passed.** The brief doesn't cover them. The owner can still cancel one but can no longer edit it (rule 3 would refuse its dates anyway). A validator can still approve or reject it, because a late decision is still a decision.
 
 **esbuild-friendly TypeORM.** `cef-build` and `tsx` use esbuild, which does not emit decorator metadata. Every column type is therefore explicit, and migrations are referenced as classes, not globs.
+
+**One start command, safe to repeat.** A local start prepares the database before serving (`src/startup.ts`): create, migrate, seed an empty database, import missing holidays. It runs once per process, before the server listens, never per request. The Lambda `handler` does not run it: on AWS the same steps are deploy-time commands (`db:migrate`, `db:sync-holidays`), so a cold start never waits for migrations or a third-party API, and production never gets demo accounts. Seeding and holiday imports take PostgreSQL advisory locks, so two processes starting together don't do the work twice.
 
 **Same-origin frontend.** The framework's dev server answers CORS preflights with `Access-Control-Allow-Headers: *`, and browsers don't accept that wildcard for the `Authorization` header. The frontend therefore calls `/api`, which Vite proxies to the backend.
 
@@ -297,11 +344,14 @@ The brief asks for five; employee management and the team overview were added la
 - Statuses and colours are defined once (`lib/status.ts`). Approved is solid green and Pending is dashed amber, so they differ by colour **and** shape.
 - Below the `md` breakpoint, request lists become cards so the actions stay reachable. The month view shows coloured dots, and tapping a day lists who is off.
 
-**Manual dependency injection.** `container.ts` builds the services once per process (once per warm Lambda). Tests build the same container with a fixed clock. A DI framework would add weight for seven services.
+**Manual dependency injection.** `container.ts` builds the services once per process (once per warm Lambda). Tests build the same container with a fixed clock. A DI framework would add weight for eight services.
 
 ## Known limitations
 
-- **Public holidays** are not modelled: working days are Monday to Friday. There are no half days.
+- **Public holidays** cover metropolitan France only, in their official French names. There are no half days, no company-specific days off, and no per-employee region.
+- A start imports a holiday year only when it is missing; a correction published later arrives with `npm run db:sync-holidays`. On AWS Lambda, holidays must be imported at deploy time (see `docs/ARCHITECTURE.md`); nothing refreshes them automatically.
+- With no network at the first start, the holidays stay missing and day counts answer 503 until a sync succeeds. There is no offline copy outside the tests.
+- An approved request is not re-checked if a holiday correction changes its day count (see feature 7).
 - One team and one validator pool: no departments, no per-team calendars, no delegation.
 - The JWT is stored in `localStorage`, which an XSS bug could read. An httpOnly cookie with CSRF protection would be safer. There is no refresh token: the session lasts 8 h.
 - No login rate limiting or account lockout. On AWS Lambda this belongs in front of the function (API Gateway throttling or a WAF rule) rather than in process memory.

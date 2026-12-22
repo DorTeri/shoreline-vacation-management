@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { busyDays, daysBetween, heatRows, monthlyUsage, nextTimeOff, workingDaysByMonth } from '@/lib/analytics'
+import { busyDays, daysBetween, heatRows, nextTimeOff } from '@/lib/analytics'
 import { RequestStatus, type CalendarEntry, type VacationRequest } from '@/types/api'
 
 const request = (startDate: string, endDate: string, status: RequestStatus) =>
@@ -19,28 +19,6 @@ const entry = (userId: string, startDate: string, endDate: string): CalendarEntr
 })
 
 describe('analytics', () => {
-  it('splits working days by month, like the server', () => {
-    // Thu 29 Apr to Tue 4 May 2027: 2 days in April, 2 in May (1 and 2 May are a weekend).
-    const months = workingDaysByMonth('2027-04-29', '2027-05-04', 2027)
-    expect(months[3]).toBe(2)
-    expect(months[4]).toBe(2)
-    expect(workingDaysByMonth('2027-12-30', '2028-01-04', 2028)[0]).toBe(2)
-  })
-
-  it('counts approved and pending days per month, ignoring rejected and cancelled', () => {
-    const months = monthlyUsage(
-      [
-        request('2027-01-04', '2027-01-06', RequestStatus.APPROVED),
-        request('2027-01-20', '2027-01-20', RequestStatus.PENDING),
-        request('2027-02-01', '2027-02-05', RequestStatus.REJECTED),
-        request('2027-02-08', '2027-02-08', RequestStatus.CANCELLED),
-      ],
-      2027,
-    )
-    expect(months[0]).toEqual({ month: 1, approvedDays: 3, pendingDays: 1 })
-    expect(months[1]).toEqual({ month: 2, approvedDays: 0, pendingDays: 0 })
-  })
-
   it('finds the next time off, including one under way', () => {
     const list = [
       request('2027-03-01', '2027-03-02', RequestStatus.APPROVED),

@@ -16,6 +16,7 @@ import type {
   RequestStatus,
   Role,
   User,
+  VacationDaysPreview,
   VacationRequest,
   VacationRequestDetail,
   VacationRequestInput,
@@ -41,6 +42,10 @@ export const requestsApi = {
     http.post<VacationRequest>(`/requests/${id}/approve`, { comment }).then((r) => r.data),
   reject: (id: string, comment: string) =>
     http.post<VacationRequest>(`/requests/${id}/reject`, { comment }).then((r) => r.data),
+  preview: (startDate: IsoDate, endDate: IsoDate, excludeId?: string) =>
+    http
+      .get<VacationDaysPreview>('/requests/preview', { params: { startDate, endDate, excludeId } })
+      .then((r) => r.data),
   conflicts: (id: string) => http.get<Conflict[]>(`/requests/${id}/conflicts`).then((r) => r.data),
   exportCsv: (filters: RequestFilters) =>
     http
@@ -53,7 +58,7 @@ export const requestsApi = {
 
 export const calendarApi = {
   range: (from: IsoDate, to: IsoDate) =>
-    http.get<CalendarResponse>('/calendar', { params: { from, to } }).then((r) => r.data.entries),
+    http.get<CalendarResponse>('/calendar', { params: { from, to } }).then((r) => r.data),
 }
 
 export const usersApi = {

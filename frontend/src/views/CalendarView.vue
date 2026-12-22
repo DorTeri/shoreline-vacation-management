@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronLeft, ChevronRight, Flame } from '@lucide/vue'
+import { ChevronLeft, ChevronRight, Flame, Landmark } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { calendarApi } from '@/api'
@@ -75,7 +75,10 @@ watch([from, to], reload, { immediate: true })
 // New or decided requests come with a notification; reload so the calendar shows them.
 const notifications = useNotificationsStore()
 watch(() => notifications.arrivals, reload)
-const entries = computed(() => data.value ?? [])
+const entries = computed(() => data.value?.entries ?? [])
+// Public holidays of the shown range (metropolitan France), drawn on the day itself, never as a request.
+const holidays = computed(() => data.value?.holidays ?? [])
+const missingHolidayYears = computed(() => data.value?.missingHolidayYears ?? [])
 
 // The calendar shows only these two (rejected and cancelled requests free the dates).
 const LEGEND_STATUSES = [RequestStatus.APPROVED, RequestStatus.PENDING]
@@ -134,19 +137,34 @@ function showWeek(d: IsoDate) {
           ><span class="h-3 w-5 rounded bg-zinc-100 ring-2 ring-teal-500/50" />You</span
         >
         <span class="flex items-center gap-1.5"
+          ><span class="flex h-3 w-5 items-center justify-center rounded-sm bg-violet-100 text-violet-700"
+            ><Landmark class="size-2.5" /></span
+          >Public holiday</span
+        >
+        <span class="flex items-center gap-1.5"
           ><Flame class="size-3.5 text-rose-600" />{{ BUSY_THRESHOLD }}+ people off</span
         >
       </div>
     </div>
 
     <ErrorAlert v-if="error" :message="error.message" @retry="reload" />
+    <p v-if="missingHolidayYears.length" class="text-sm text-muted-foreground" data-testid="missing-holidays">
+      Public holidays for {{ missingHolidayYears.join(', ') }} have not been imported yet, so they are not shown.
+    </p>
     <p v-else-if="data && !entries.length && !loading && view !== 'timeline'" class="text-sm text-muted-foreground">
       Nobody is off this {{ period }}.
     </p>
 
-    <MonthView v-if="view === 'month'" :date="date" :entries="entries" @select="select" @show-week="showWeek" />
-    <WeekView v-else-if="view === 'week'" :date="date" :entries="entries" @select="select" />
-    <TimelineView v-else :date="date" :entries="entries" @select="select" />
+    <MonthView
+      v-if="view === 'month'"
+      :date="date"
+      :entries="entries"
+      :holidays="holidays"
+      @select="select"
+      @show-week="showWeek"
+    />
+    <WeekView v-else-if="view === 'week'" :date="date" :entries="entries" :holidays="holidays" @select="select" />
+    <TimelineView v-else :date="date" :entries="entries" :holidays="holidays" @select="select" />
 
     <CalendarEntryDialog v-model:open="dialogOpen" :entry="selected" @reviewed="reload" />
   </div>

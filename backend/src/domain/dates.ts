@@ -47,13 +47,11 @@ export function isWeekend(date: IsoDate): boolean {
 	return day === 0 || day === 6;
 }
 
-/**
- * Monday to Friday days in the inclusive range (public holidays are not modelled).
- * Constant time: every full week has 5 working days, then at most 6 leftover days are checked.
- */
-export function workingDays(start: IsoDate, end: IsoDate): number {
+/** Monday to Friday days in the inclusive range, before public holidays. Constant time. */
+export function weekdays(start: IsoDate, end: IsoDate): number {
 	const total = calendarDays(start, end);
 	if (total <= 0) return 0;
+	// Every full week has 5 weekdays, then at most 6 leftover days are checked.
 	const fullWeeks = Math.floor(total / 7);
 	let count = fullWeeks * 5;
 	const firstDay = dayOfWeek(start);
@@ -64,14 +62,45 @@ export function workingDays(start: IsoDate, end: IsoDate): number {
 	return count;
 }
 
+/** Index of the first date in the sorted list that is on or after `date` (binary search). */
+function firstOnOrAfter(sorted: readonly IsoDate[], date: IsoDate): number {
+	let low = 0;
+	let high = sorted.length;
+	while (low < high) {
+		const mid = (low + high) >> 1;
+		if (sorted[mid] < date) low = mid + 1;
+		else high = mid;
+	}
+	return low;
+}
+
+/** The public holidays of a sorted list that fall on a weekday inside the inclusive range. */
+export function weekdayHolidaysIn(start: IsoDate, end: IsoDate, holidays: readonly IsoDate[]): IsoDate[] {
+	const found: IsoDate[] = [];
+	for (let i = firstOnOrAfter(holidays, start); i < holidays.length && holidays[i] <= end; i++) {
+		if (!isWeekend(holidays[i])) found.push(holidays[i]);
+	}
+	return found;
+}
+
+/**
+ * Chargeable vacation days: Monday to Friday, minus the public holidays that fall on one of those days
+ * (a holiday on a weekend is not removed twice). `holidays` must be sorted; only the ones inside the
+ * range are visited, so the cost never grows with the length of the range.
+ */
+export function workingDays(start: IsoDate, end: IsoDate, holidays: readonly IsoDate[] = []): number {
+	return weekdays(start, end) - weekdayHolidaysIn(start, end, holidays).length;
+}
+
 /** Working days per calendar year, for ranges that cross New Year (balance is yearly). One step per year. */
-export function workingDaysByYear(start: IsoDate, end: IsoDate): Map<number, number> {
+export function workingDaysByYear(
+	start: IsoDate,
+	end: IsoDate,
+	holidays: readonly IsoDate[] = [],
+): Map<number, number> {
 	const result = new Map<number, number>();
-	const lastYear = Number(end.slice(0, 4));
-	for (let year = Number(start.slice(0, 4)); year <= lastYear; year++) {
-		const from = maxDate(start, `${year}-01-01`);
-		const to = minDate(end, `${year}-12-31`);
-		const days = workingDays(from, to);
+	for (const year of yearsOf(start, end)) {
+		const days = workingDays(maxDate(start, `${year}-01-01`), minDate(end, `${year}-12-31`), holidays);
 		if (days > 0) result.set(year, days);
 	}
 	return result;
@@ -79,28 +108,39 @@ export function workingDaysByYear(start: IsoDate, end: IsoDate): Map<number, num
 
 /**
  * Working days of the range that fall in each month of `year` (index 0 = January), for the monthly
- * chart of the validator overview. A range crossing a month or year boundary is split, never double counted.
+ * charts. A range crossing a month or year boundary is split, never double counted.
  */
-export function workingDaysByMonth(start: IsoDate, end: IsoDate, year: number): number[] {
+export function workingDaysByMonth(
+	start: IsoDate,
+	end: IsoDate,
+	year: number,
+	holidays: readonly IsoDate[] = [],
+): number[] {
 	const result: number[] = [];
 	for (let month = 1; month <= 12; month++) {
 		const first = `${year}-${String(month).padStart(2, "0")}-01`;
 		const next = month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, "0")}-01`;
 		const from = maxDate(start, first);
 		const to = minDate(end, addDays(next, -1));
-		result.push(from <= to ? workingDays(from, to) : 0);
+		result.push(from <= to ? workingDays(from, to, holidays) : 0);
 	}
 	return result;
 }
 
-function maxDate(a: IsoDate, b: IsoDate): IsoDate {
+/** Every calendar year the inclusive range touches. */
+export function yearsOf(start: IsoDate, end: IsoDate): number[] {
+	const years: number[] = [];
+	for (let year = Number(start.slice(0, 4)); year <= Number(end.slice(0, 4)); year++) years.push(year);
+	return years;
+}
+
+export function maxDate(a: IsoDate, b: IsoDate): IsoDate {
 	return a > b ? a : b;
 }
 
-function minDate(a: IsoDate, b: IsoDate): IsoDate {
+export function minDate(a: IsoDate, b: IsoDate): IsoDate {
 	return a < b ? a : b;
 }
-
 /** Today's calendar date in a given IANA time zone. */
 export function todayIn(timeZone: string, now: Date = new Date()): IsoDate {
 	// en-CA formats as YYYY-MM-DD.

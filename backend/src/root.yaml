@@ -141,6 +141,23 @@ paths:
       responses:
         '200': { description: List of my requests }
 
+  /requests/preview:
+    get:
+      tags: [Requests]
+      summary: Days a date range would deduct (weekends and public holidays left out), before submitting
+      x-auth: REQUESTER
+      x-handler: handlers/requests#previewRequest
+      x-inputParser: handlers/requests#parsePreviewQuery
+      parameters:
+        - { in: query, name: startDate, required: true, schema: { type: string, format: date } }
+        - { in: query, name: endDate, required: true, schema: { type: string, format: date } }
+        - { in: query, name: excludeId, schema: { type: string, format: uuid }, description: The request being edited }
+      responses:
+        '200': { description: Calendar days, weekend days, public holidays, days deducted and what is left per year }
+        '400': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '503': { description: Public holidays of a year in the range are not imported (HOLIDAYS_UNAVAILABLE) }
+
   /requests/export:
     get:
       tags: [Requests]

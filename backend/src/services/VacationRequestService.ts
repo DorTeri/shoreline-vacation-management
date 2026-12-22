@@ -2,7 +2,7 @@ import { DataSource, EntityManager, FindOptionsWhere, Not } from "typeorm";
 import { RequestHistoryEntity, UserEntity, VacationRequestEntity } from "../database/entities";
 import { blockingRequestsOverlapping } from "../database/queries";
 import { AuthUser } from "../domain/authUser";
-import { Clock } from "../domain/dates";
+import { calendarDays, Clock, weekdays } from "../domain/dates";
 import { RequestStatus, Role } from "../domain/enums";
 import { AuthenticationError, BusinessRuleError, ErrorCode, NotFoundError } from "../domain/errors";
 import {
@@ -15,11 +15,20 @@ import {
 	assertRejectionComment,
 	assertReviewable,
 	assertValidNewDates,
+	assertValidRange,
 	assertWithinBalance,
 } from "../domain/vacationRules";
-import { ListRequestsQuery, MyRequestsQuery, RequestFilters, VacationRequestInput } from "../dto/vacationRequest.dto";
+import {
+	ListRequestsQuery,
+	MyRequestsQuery,
+	PreviewQuery,
+	RequestFilters,
+	VacationDaysPreviewDto,
+	VacationRequestInput,
+} from "../dto/vacationRequest.dto";
 import { EventBus, VacationEventType } from "../events/domainEvents";
 import { BalanceService } from "./BalanceService";
+import { HolidayService } from "./HolidayService";
 
 export const EXPORT_LIMIT = 5000;
 
@@ -42,6 +51,7 @@ export class VacationRequestService {
 		private readonly bus: EventBus,
 		private readonly clock: Clock,
 		private readonly balance: BalanceService,
+		private readonly holidays: HolidayService,
 	) {}
 
 	// ---------- Requester ----------
@@ -101,6 +111,47 @@ export class VacationRequestService {
 			await this.bus.publish({ type: VacationEventType.CANCELLED, request, actor }, m);
 		});
 		return this.getEntity(id);
+	}
+
+	/**
+	 * Feature "public holidays": the breakdown the request form shows (calendar days, weekends, holidays,
+	 * days deducted, what is left), computed exactly as a create or edit would. Nothing is saved.
+	 */
+	async preview(actor: AuthUser, query: PreviewQuery): Promise<VacationDaysPreviewDto> {
+		assertCanSubmit(actor.role);
+		const { startDate, endDate } = query;
+		assertValidRange(startDate, endDate);
+		const calendar = await this.holidays.calendar(startDate, endDate);
+		const requestedByYear = calendar.workingDaysByYear(startDate, endDate);
+
+		const owner = await this.ds.getRepository(UserEntity).findOneBy({ id: actor.id });
+		if (!owner) throw new NotFoundError("User");
+		const firstYear = Number(startDate.slice(0, 4));
+		const lastYear = Number(endDate.slice(0, 4));
+		const usage = await this.balance.usage(this.ds.manager, actor.id, firstYear, lastYear, query.excludeId);
+
+		const total = calendarDays(startDate, endDate);
+		const years = [];
+		for (let year = firstYear; year <= lastYear; year++) {
+			const usedDays = usage.total.get(year) ?? 0;
+			const deductedDays = requestedByYear.get(year) ?? 0;
+			years.push({
+				year,
+				allowance: owner.annualAllowance,
+				usedDays,
+				deductedDays,
+				remainingAfter: owner.annualAllowance - usedDays - deductedDays,
+			});
+		}
+		return {
+			startDate,
+			endDate,
+			calendarDays: total,
+			weekendDays: total - weekdays(startDate, endDate),
+			holidays: calendar.weekdayHolidaysBetween(startDate, endDate),
+			deductedDays: [...requestedByYear.values()].reduce((sum, d) => sum + d, 0),
+			years,
+		};
 	}
 
 	async listMine(actor: AuthUser, query: MyRequestsQuery): Promise<VacationRequestEntity[]> {
@@ -256,15 +307,14 @@ export class VacationRequestService {
 		});
 		assertNoOverlap(overlapping);
 
+		// Weekends and public holidays are not deducted. Without the holidays of a year it touches,
+		// the request is refused (503) rather than charged a guessed number of days.
+		const calendar = await this.holidays.calendar(input.startDate, input.endDate, m);
+		const requestedByYear = calendar.workingDaysByYear(input.startDate, input.endDate);
 		const firstYear = Number(input.startDate.slice(0, 4));
 		const lastYear = Number(input.endDate.slice(0, 4));
 		const usage = await this.balance.usage(m, owner.id, firstYear, lastYear, excludeId);
-		assertWithinBalance({
-			allowance: owner.annualAllowance,
-			startDate: input.startDate,
-			endDate: input.endDate,
-			usedByYear: usage.total,
-		});
+		assertWithinBalance({ allowance: owner.annualAllowance, requestedByYear, usedByYear: usage.total });
 	}
 
 	private async lockUser(m: EntityManager, userId: string): Promise<UserEntity> {

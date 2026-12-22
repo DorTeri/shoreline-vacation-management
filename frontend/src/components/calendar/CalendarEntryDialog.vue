@@ -43,7 +43,7 @@ function onReviewed() {
           <dt class="text-muted-foreground">Number of days</dt>
           <dd class="font-medium">
             {{ plural(entry.days, 'day') }}
-            <span class="font-normal text-muted-foreground">· {{ entry.workingDays }} working</span>
+            <span class="font-normal text-muted-foreground">· {{ entry.workingDays ?? '–' }} working</span>
           </dd>
         </div>
         <div>

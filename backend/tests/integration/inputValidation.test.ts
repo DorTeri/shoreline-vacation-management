@@ -42,14 +42,24 @@ describe("Input validation", () => {
 		]);
 	});
 
-	it("answers a decade-long request quickly (the balance check does not walk every day)", async () => {
+	it("answers a decades-long request quickly (the balance check does not walk every day)", async () => {
 		const startedAt = performance.now();
 		const res = await call("POST", "/requests", {
 			token: alice.token,
-			body: { startDate: "2030-01-01", endDate: "2099-12-31" },
+			body: { startDate: "2027-04-01", endDate: "2028-12-31" },
 		});
 		expect(res.status).toBe(422);
 		expect(res.body.error.code).toBe("INSUFFICIENT_BALANCE");
 		expect(performance.now() - startedAt).toBeLessThan(1000);
+
+		// Years without public holiday data are refused, never counted as "no holidays".
+		const unknown = await call("POST", "/requests", {
+			token: alice.token,
+			body: { startDate: "2030-01-01", endDate: "2099-12-31" },
+		});
+		expect(unknown.status).toBe(503);
+		expect(unknown.body.error.code).toBe("HOLIDAYS_UNAVAILABLE");
+		expect(unknown.body.error.details.years).toHaveLength(70);
+		expect(performance.now() - startedAt).toBeLessThan(2000);
 	});
 });

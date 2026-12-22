@@ -17,7 +17,7 @@ section 7 lists what changed after the first version, and why.
 | 7 | Can a decided request be re-decided? | No. Approve/Reject only from `PENDING`. The review locks the request row (`SELECT … FOR UPDATE`) and re-checks the status. | Two validators acting at once must not both win (409 for the loser). |
 | 8 | Can validators submit requests? | No, roles are exclusive. | Keeps the role model as specified. |
 | 9 | Can a requester read others' requests? | Not by id (404, no existence leak). They *do* see the team in the calendar, as required. | Least privilege. |
-| 10 | Number of days? | Two numbers: calendar days (inclusive) and **working days** (Mon–Fri). Balance uses working days. | Weekends don't consume allowance. Public holidays are a known limitation. |
+| 10 | Number of days? | Two numbers: calendar days (inclusive) and **working days** (Mon–Fri). Balance uses working days. | Weekends don't consume allowance. Public holidays were added later (section 9). |
 | 11 | Pagination model? | `page` (1-based) + `pageSize` (max 100), response `{ items, total, page, pageSize }`. | Simple and enough for this size. |
 | 12 | Where does the JWT live? | `localStorage`, `Authorization: Bearer`. 8h expiry. | Simplest with the framework's response model; httpOnly cookie listed as a limitation. |
 | 13 | CORS? | Frontend uses a **Vite proxy** (`/api` -> backend). | The CEF dev server answers preflight with `Allow-Headers: *`, which browsers do not accept for `Authorization`. |
@@ -27,20 +27,23 @@ section 7 lists what changed after the first version, and why.
 
 ```
 src/
-  index.ts                 CEF entry: Lambda handler + local dev server
+  index.ts                 CEF entry: Lambda handler + local dev server (runs startup.ts first)
+  startup.ts               local start: create DB, migrate, seed an empty DB, import missing holidays
   root.yaml                OpenAPI routes: x-handler, x-inputParser, x-auth (route policy)
   generated/               HandlerRegistry.ts (cef-gen-handlers, committed)
   http/                    dispatcher: route policy, authentication, body/query parsing, error -> HTTP mapping
   handlers/                thin HTTP adapters: one parser (DTO) + one handler per route
   dto/                     zod schemas (request DTOs) + response mappers (entity -> DTO)
   domain/                  pure business rules, dates, errors, enums (no I/O, unit-tested)
-  services/                use cases (auth, vacation requests, calendar, balance, notifications, users, employees)
+  services/                use cases (auth, vacation requests, calendar, balance, notifications, users, employees,
+                           stats, holidays) + holidayProvider.ts (the official API client)
   events/                  in-process domain event bus + subscribers (audit trail, notifications)
-  database/                data source, entities, migrations, create-db + seed scripts
+  database/                data source, entities, migrations, create-db, seed and sync-holidays scripts
   config/                  validated environment
   container.ts             composition root (manual dependency injection)
 tests/
-  unit/                    domain rules, dates, balance
+  unit/                    domain rules, dates, holidays, balance
+  fixtures/                real public holidays 2026-2028, recorded from the official API
   integration/             full pipeline through the CEF handler against a real Postgres test DB
 ```
 
@@ -72,6 +75,9 @@ and are called by the service. Overlap is checked by the service (query) **and**
   `created_at` / `updated_at` default to `clock_timestamp()`.
 - `request_history`: id, request_id, actor_id, action, from_status, to_status, comment, created_at. `CHECK`s keep action and statuses to the known values.
 - `notifications`: id, user_id, type, message, request_id, read_at, created_at. `CHECK` on type.
+- `public_holidays`: date (PK), name (`CHECK` not blank). Migration `PublicHolidays`.
+- `public_holiday_years`: year (PK, 2000-2099), holiday_count, synced_at. A year listed here is imported; a year
+  missing is unknown, which is never read as "no holidays".
 
 ### API (all under the backend root; frontend calls it through `/api`)
 
@@ -85,13 +91,14 @@ and are called by the service. Overlap is checked by the service (query) **and**
 | GET | /requests/mine | REQUESTER | My requests (filter by status) |
 | GET | /requests | VALIDATOR | All requests, filter status + user, sort (`sort=createdAt\|startDate\|employee\|status`, `order=asc\|desc`), paginated |
 | GET | /requests/export | VALIDATOR | CSV export of the same filters (feature) |
+| GET | /requests/preview?startDate&endDate&excludeId | REQUESTER | Day breakdown for the form: calendar, weekend, holidays, deducted, left per year (feature) |
 | GET | /requests/:id | authenticated | Detail + history (owner or validator) |
 | PUT | /requests/:id | REQUESTER | Edit own pending request |
 | POST | /requests/:id/cancel | REQUESTER | Cancel own pending request |
 | POST | /requests/:id/approve | VALIDATOR | Approve (optional comment) |
 | POST | /requests/:id/reject | VALIDATOR | Reject (comment required) |
 | GET | /requests/:id/conflicts | VALIDATOR | Teammates off during the same dates (feature) |
-| GET | /calendar?from&to | authenticated | Pending + approved overlapping range (≤ 93 days) |
+| GET | /calendar?from&to | authenticated | Pending + approved overlapping range (≤ 93 days), the range's public holidays, years without holiday data |
 | GET | /stats/overview?year | VALIDATOR | Team overview: pending count, who is off today, working days per month and per person (feature) |
 | GET | /users | VALIDATOR | Users list for the filter |
 | GET | /employees | VALIDATOR | Requester accounts, active and inactive (feature) |
@@ -101,7 +108,7 @@ and are called by the service. Overlap is checked by the service (query) **and**
 | GET | /notifications | authenticated | Latest notifications + unread count (feature) |
 | POST | /notifications/:id/read, /notifications/read-all | authenticated | Mark read |
 
-Specific paths (`/requests/mine`, `/requests/export`) are declared **before** `/requests/:id` because the
+Specific paths (`/requests/mine`, `/requests/preview`, `/requests/export`) are declared **before** `/requests/:id` because the
 framework matches routes in declaration order.
 
 ## 3. Frontend architecture (`/frontend`)
@@ -132,8 +139,10 @@ Clicking an entry opens a details dialog; validators get Approve / Reject button
 3. **In-app notifications**: requesters hear about decisions, validators about new / edited / cancelled requests. Bell with unread count.
 4. **Team conflict insight**: when reviewing, the validator sees who else is off on those dates; the calendar flags busy days.
 5. **CSV export**: validators export the filtered request list (payroll / HR handoff).
-6. **Employee management** (added last): validators create and edit requester accounts, set each one's yearly
+6. **Employee management**: validators create and edit requester accounts, set each one's yearly
    allowance and deactivate or reactivate them. See section 8.
+7. **Public holidays** (added last): metropolitan France's holidays from the official API are not deducted.
+   See section 9.
 
 ## 5. Tests
 
@@ -203,3 +212,32 @@ one migration, and the existing route policy, error mapping, balance logic and r
   (`409 PENDING_REQUESTS_EXIST`); nothing is cancelled or rejected automatically.
 - **Emails** are normalised like the login DTO (trimmed, lower-case). The unique index on `lower(email)` backs the
   service check, and its violation is translated to the same `409 EMAIL_TAKEN`.
+
+## 9. Public holidays (seventh feature)
+
+Added as an extension of the existing day count, not as a second system.
+
+- **Source**: `https://calendrier.api.gouv.fr/jours-feries/metropole/{year}.json` (French government, no key). The
+  zone is the constant `HOLIDAY_ZONE = "metropole"`, matching `APP_TIMEZONE` Europe/Paris. One calendar for the team.
+- **Counting**: `domain/dates.ts` `workingDays(start, end, holidays)` = weekdays in constant time, minus the sorted
+  holidays inside the range that fall on a weekday (binary search to the first one, so the cost is the number of
+  holidays in the range). A weekend holiday is never subtracted twice. `HolidayCalendar` (`domain/holidays.ts`)
+  wraps the holidays of the years involved and the set of imported years: it throws `HolidaysUnavailableError`
+  (503 `HOLIDAYS_UNAVAILABLE`, naming the years) when a needed year is missing, and has a `…OrNull` variant for lists.
+- **Where it applies**: every count goes through `HolidayService.calendar()` (one query pair per call, read inside the
+  write's transaction when there is one): the balance rule on create and edit (still under the user row lock), the
+  balance and its months, an allowance change, the overview, request DTOs (lists, detail, CSV), the calendar and the
+  submission notification. No day count is stored, so a re-import updates every derived value at once.
+- **Sync** (`HolidayService.sync`): fetch each year (5 s timeout, injectable `fetch`), validate with zod (dates of that
+  year, names 1-100 characters, 1-30 entries), then in one transaction under an advisory lock: delete that year's rows,
+  insert the new ones, upsert `public_holiday_years`. A failure or invalid answer writes nothing; a 404 is reported as
+  "not covered". Unchanged data is not rewritten.
+- **Startup** (`startup.ts`, local only): `ensureDatabase` → migrations → `seedIfEmpty` (advisory lock; only when the
+  `users` table is empty; never when `NODE_ENV=production`) → import this year and next year if missing → listen.
+  `npm run db:seed` keeps its reset behaviour for whoever asks for it explicitly.
+- **AWS Lambda**: the exported `handler` never runs startup work, so a cold start never runs migrations or waits for
+  the holiday API. Deploying means running `npm run db:migrate` and `npm run db:sync-holidays` once against the
+  production database (from CI or a one-off task), and again each year (or before the next year's requests open).
+- **Tests**: the container's holiday client refuses any network call. Fixtures recorded from the real API are loaded
+  through the normal sync code with a fake `fetch`, which also simulates outages, timeouts, HTTP errors, invalid
+  bodies and 404 years.

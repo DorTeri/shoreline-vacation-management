@@ -17,7 +17,8 @@ describe("My features", () => {
 
 	describe("Leave balance", () => {
 		it("refuses a request that exceeds the yearly allowance (working days only)", async () => {
-			const mon = monday(2);
+			// monday(2) is Easter Monday 2027-03-29, a public holiday: this test is about something else.
+			const mon = monday(3);
 			// Mon..next Fri = 10 working days: uses the whole allowance.
 			expect(
 				(
@@ -49,13 +50,23 @@ describe("My features", () => {
 		});
 
 		it("reports approved, pending and remaining days", async () => {
-			const mon = monday(2);
+			// monday(2) is Easter Monday 2027-03-29, a public holiday: this test is about something else.
+			const mon = monday(3);
 			await insertRequest(alice.user.id, mon, addDays(mon, 1), RequestStatus.APPROVED); // 2 days
 			await insertRequest(alice.user.id, addDays(mon, 7), addDays(mon, 9), RequestStatus.PENDING); // 3 days
 			await insertRequest(alice.user.id, addDays(mon, 14), addDays(mon, 18), RequestStatus.REJECTED); // ignored
 			const res = await call("GET", "/me/balance", { token: alice.token });
 			expect(res.status).toBe(200);
-			expect(res.body).toEqual({ year: 2027, allowance: 10, approvedDays: 2, pendingDays: 3, remainingDays: 5 });
+			expect(res.body).toMatchObject({
+				year: 2027,
+				allowance: 10,
+				approvedDays: 2,
+				pendingDays: 3,
+				remainingDays: 5,
+			});
+			// The same days per month, for the chart on "My requests" (April 2027).
+			expect(res.body.months[3]).toEqual({ month: 4, approvedDays: 2, pendingDays: 3 });
+			expect(res.body.months).toHaveLength(12);
 		});
 
 		it("splits a request across New Year between the two yearly balances", async () => {

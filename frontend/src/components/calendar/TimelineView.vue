@@ -2,16 +2,17 @@
 import { computed } from 'vue'
 import { buildTimeline } from '@/lib/calendar'
 import { formatDayMonth, formatLongDate, formatWeekday } from '@/lib/dates'
-import { plural } from '@/lib/plural'
+import { pluralDays } from '@/lib/plural'
 import { STATUS_META } from '@/lib/status'
 import { cn } from '@/lib/utils'
-import type { CalendarEntry, IsoDate } from '@/types/api'
+import type { CalendarEntry, IsoDate, PublicHoliday } from '@/types/api'
 
 /** The month as a timeline: one row per person who is off, a bar for each vacation. */
-const props = defineProps<{ date: IsoDate; entries: CalendarEntry[] }>()
+const props = defineProps<{ date: IsoDate; entries: CalendarEntry[]; holidays?: PublicHoliday[] }>()
 const emit = defineEmits<{ select: [CalendarEntry] }>()
 
 const timeline = computed(() => buildTimeline(props.date, props.entries))
+const holidayOn = computed(() => new Map((props.holidays ?? []).map((h) => [h.date, h.name])))
 const columns = computed(() => ({ gridTemplateColumns: `repeat(${timeline.value.days.length}, minmax(26px, 1fr))` }))
 </script>
 
@@ -33,8 +34,10 @@ const columns = computed(() => ({ gridTemplateColumns: `repeat(${timeline.value.
                 'py-1.5 text-center text-[10px] leading-tight',
                 day.isWeekend ? 'text-zinc-400' : 'text-muted-foreground',
                 day.isToday && 'font-semibold text-teal-700',
+                holidayOn.has(day.date) && 'bg-violet-100/80 font-medium text-violet-800',
               )
             "
+            :title="holidayOn.has(day.date) ? `Public holiday: ${holidayOn.get(day.date)}` : undefined"
             :aria-current="day.isToday ? 'date' : undefined"
           >
             {{ formatWeekday(day.date).slice(0, 2) }}<br />
@@ -80,7 +83,7 @@ const columns = computed(() => ({ gridTemplateColumns: `repeat(${timeline.value.
             :aria-label="`${row.userName}: ${formatLongDate(bar.entry.startDate)} to ${formatLongDate(bar.entry.endDate)}, ${STATUS_META[bar.entry.status].label}`"
             @click="emit('select', bar.entry)"
           >
-            <span v-if="bar.span > 1" class="truncate">{{ plural(bar.entry.workingDays, 'day') }}</span>
+            <span v-if="bar.span > 1" class="truncate">{{ pluralDays(bar.entry.workingDays) }}</span>
           </button>
         </div>
       </div>
