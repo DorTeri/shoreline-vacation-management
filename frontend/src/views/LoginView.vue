@@ -18,16 +18,16 @@ const form = reactive({ email: '', password: '' })
 const error = ref<string | null>(null)
 const loading = ref(false)
 
-// Seeded by `npm run db:seed` in the backend. Shown only by the dev server, never in a production build.
-const showDemoAccounts = import.meta.env.DEV
-const demoAccounts = [
+// Seeded by `npm run db:seed` in the backend. Dev server only: in a production build import.meta.env.DEV
+// is the constant false, so the list and the password are removed from the bundle.
+const demoAccounts = !import.meta.env.DEV ? [] : [
   { email: 'claire@example.com', label: 'Claire · Validator' },
   { email: 'alice@example.com', label: 'Alice · Requester' },
   { email: 'bob@example.com', label: 'Bob · Requester' },
   { email: 'carla@example.com', label: 'Carla · Requester' },
   { email: 'david@example.com', label: 'David · Requester' },
 ]
-const DEMO_PASSWORD = 'Password123!'
+const DEMO_PASSWORD = import.meta.env.DEV ? 'Password123!' : ''
 
 function useDemo(email: string) {
   form.email = email
@@ -86,7 +86,7 @@ async function submit() {
           </CardFooter>
         </form>
       </Card>
-      <Card v-if="showDemoAccounts" class="bg-background/60">
+      <Card v-if="demoAccounts.length" class="bg-background/60">
         <CardContent class="space-y-2 text-sm">
           <p class="text-muted-foreground">Demo accounts (password <code class="rounded bg-muted px-1">{{ DEMO_PASSWORD }}</code>):</p>
           <div class="flex flex-wrap gap-1.5">

@@ -15,7 +15,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { useDeepLinkDialog } from '@/composables/useDeepLinkDialog'
-import { formatDate, formatRange } from '@/lib/dates'
+import { formatRange, formatTimestampDate, today } from '@/lib/dates'
 import { isUuid, queryPage, queryString } from '@/lib/query'
 import { ALL, isRequestStatus, STATUS_META, STATUSES, type StatusFilter } from '@/lib/status'
 import { RequestStatus, Role, type RequestFilters, type User } from '@/types/api'
@@ -81,9 +81,12 @@ async function exportCsv() {
   try {
     const blob = await requestsApi.exportCsv(filters.value)
     const url = URL.createObjectURL(blob)
-    const a = Object.assign(document.createElement('a'), { href: url, download: `vacation-requests-${new Date().toISOString().slice(0, 10)}.csv` })
+    const a = Object.assign(document.createElement('a'), { href: url, download: `vacation-requests-${today()}.csv` })
+    document.body.append(a)
     a.click()
-    URL.revokeObjectURL(url)
+    a.remove()
+    // Revoking right after click() can cancel the download in some browsers: give it time to start.
+    setTimeout(() => URL.revokeObjectURL(url), 30_000)
   } catch (e) {
     toast.error(toApiError(e).message)
   } finally {
@@ -105,14 +108,14 @@ async function exportCsv() {
     <Card class="gap-0 p-0">
       <div class="flex flex-wrap items-center gap-3 border-b p-3">
         <Select v-model="status">
-          <SelectTrigger class="w-44" aria-label="Filter by status"><SelectValue /></SelectTrigger>
+          <SelectTrigger class="w-full sm:w-44" aria-label="Filter by status"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem :value="ALL">All statuses</SelectItem>
             <SelectItem v-for="s in STATUSES" :key="s" :value="s">{{ STATUS_META[s].label }}</SelectItem>
           </SelectContent>
         </Select>
         <Select v-model="userId">
-          <SelectTrigger class="w-52" aria-label="Filter by employee"><SelectValue /></SelectTrigger>
+          <SelectTrigger class="w-full sm:w-52" aria-label="Filter by employee"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem :value="ALL">All employees</SelectItem>
             <SelectItem v-for="u in users" :key="u.id" :value="u.id">{{ u.fullName }}</SelectItem>
@@ -121,46 +124,57 @@ async function exportCsv() {
         <span v-if="result" class="ml-auto text-sm text-muted-foreground">{{ result.total }} request(s)</span>
       </div>
 
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead class="pl-4">Employee</TableHead>
-            <TableHead>Dates</TableHead>
-            <TableHead>Working days</TableHead>
-            <TableHead>Reason</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>Submitted</TableHead>
-            <TableHead class="pr-4 text-right" />
-          </TableRow>
-        </TableHeader>
-        <TableBody :class="loading && result ? 'opacity-60' : ''">
-          <TableRow v-if="error">
-            <TableCell colspan="7" class="p-4"><ErrorAlert :message="error.message" @retry="reload" /></TableCell>
-          </TableRow>
-          <template v-else-if="!result">
-            <TableRow v-for="i in 5" :key="i"><TableCell colspan="7" class="px-4"><Skeleton class="h-6 w-full" /></TableCell></TableRow>
-          </template>
-          <TableRow v-else-if="result.items.length === 0">
-            <TableCell colspan="7" class="py-10 text-center text-muted-foreground">No requests match these filters.</TableCell>
-          </TableRow>
-          <TableRow v-for="r in error ? [] : (result?.items ?? [])" :key="r.id" class="cursor-pointer" @click="openDetail(r.id)">
-            <TableCell class="pl-4">
+      <div v-if="error" class="p-4"><ErrorAlert :message="error.message" @retry="reload" /></div>
+      <div v-else-if="!result" class="space-y-3 p-4"><Skeleton v-for="i in 5" :key="i" class="h-6 w-full" /></div>
+      <p v-else-if="result.items.length === 0" class="py-10 text-center text-sm text-muted-foreground">No requests match these filters.</p>
+      <div v-else :class="loading ? 'opacity-60' : ''">
+        <!-- Phones: one card per request; Review opens the dialog with Approve / Reject. -->
+        <ul class="divide-y md:hidden">
+          <li v-for="r in result.items" :key="r.id" class="flex items-start justify-between gap-3 p-4">
+            <div class="min-w-0 space-y-1 text-sm">
               <p class="font-medium">{{ r.user?.fullName }}</p>
-              <p class="text-xs text-muted-foreground">{{ r.user?.email }}</p>
-            </TableCell>
-            <TableCell>{{ formatRange(r.startDate, r.endDate) }}</TableCell>
-            <TableCell class="tabular-nums">{{ r.workingDays }}</TableCell>
-            <TableCell class="max-w-48 truncate text-muted-foreground">{{ r.reason ?? '—' }}</TableCell>
-            <TableCell><StatusBadge :status="r.status" /></TableCell>
-            <TableCell class="text-muted-foreground">{{ formatDate(r.createdAt.slice(0, 10)) }}</TableCell>
-            <TableCell class="pr-4 text-right">
-              <Button size="sm" :variant="r.status === RequestStatus.PENDING ? 'default' : 'ghost'" @click.stop="openDetail(r.id)">
-                {{ r.status === RequestStatus.PENDING ? 'Review' : 'View' }}
-              </Button>
-            </TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>
+              <p>{{ formatRange(r.startDate, r.endDate) }} <span class="text-muted-foreground">· {{ r.workingDays }} working day(s)</span></p>
+              <p v-if="r.reason" class="truncate text-muted-foreground">{{ r.reason }}</p>
+              <StatusBadge :status="r.status" />
+            </div>
+            <Button size="sm" :variant="r.status === RequestStatus.PENDING ? 'default' : 'outline'" @click="openDetail(r.id)">
+              {{ r.status === RequestStatus.PENDING ? 'Review' : 'View' }}
+            </Button>
+          </li>
+        </ul>
+
+        <Table class="hidden md:table">
+          <TableHeader>
+            <TableRow>
+              <TableHead class="pl-4">Employee</TableHead>
+              <TableHead>Dates</TableHead>
+              <TableHead>Working days</TableHead>
+              <TableHead>Reason</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Submitted</TableHead>
+              <TableHead class="pr-4 text-right" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow v-for="r in result.items" :key="r.id" class="cursor-pointer" @click="openDetail(r.id)">
+              <TableCell class="pl-4">
+                <p class="font-medium">{{ r.user?.fullName }}</p>
+                <p class="text-xs text-muted-foreground">{{ r.user?.email }}</p>
+              </TableCell>
+              <TableCell>{{ formatRange(r.startDate, r.endDate) }}</TableCell>
+              <TableCell class="tabular-nums">{{ r.workingDays }}</TableCell>
+              <TableCell class="max-w-48 truncate text-muted-foreground">{{ r.reason ?? '—' }}</TableCell>
+              <TableCell><StatusBadge :status="r.status" /></TableCell>
+              <TableCell class="text-muted-foreground">{{ formatTimestampDate(r.createdAt) }}</TableCell>
+              <TableCell class="pr-4 text-right">
+                <Button size="sm" :variant="r.status === RequestStatus.PENDING ? 'default' : 'ghost'" @click.stop="openDetail(r.id)">
+                  {{ r.status === RequestStatus.PENDING ? 'Review' : 'View' }}
+                </Button>
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </div>
 
       <div v-if="result && result.totalPages > 1" class="flex items-center justify-end gap-2 border-t p-3 text-sm">
         <span class="text-muted-foreground">Page {{ result.page }} of {{ result.totalPages }}</span>

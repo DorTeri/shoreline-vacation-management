@@ -1,4 +1,4 @@
-import { http } from './http'
+import { http, parseBlobErrorBody } from './http'
 import type {
   Balance,
   CalendarResponse,
@@ -33,7 +33,12 @@ export const requestsApi = {
   reject: (id: string, comment: string) => http.post<VacationRequest>(`/requests/${id}/reject`, { comment }).then((r) => r.data),
   conflicts: (id: string) => http.get<Conflict[]>(`/requests/${id}/conflicts`).then((r) => r.data),
   exportCsv: (filters: RequestFilters) =>
-    http.get<Blob>('/requests/export', { params: filters, responseType: 'blob' }).then((r) => r.data),
+    http
+      .get<Blob>('/requests/export', { params: filters, responseType: 'blob' })
+      .then((r) => r.data)
+      .catch(async (error: unknown) => {
+        throw await parseBlobErrorBody(error)
+      }),
 }
 
 export const calendarApi = {

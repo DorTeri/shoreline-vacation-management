@@ -13,7 +13,9 @@ import { useAsyncData } from '@/composables/useAsyncData'
 import { BUSY_THRESHOLD, monthRange, weekRange, type CalendarViewMode } from '@/lib/calendar'
 import { addDays, addMonths, formatDayMonth, formatDate, formatMonth, isValidDate, MAX_DATE, MIN_DATE, today } from '@/lib/dates'
 import { queryString } from '@/lib/query'
-import type { CalendarEntry, IsoDate } from '@/types/api'
+import { STATUS_META } from '@/lib/status'
+import { cn } from '@/lib/utils'
+import { RequestStatus, type CalendarEntry, type IsoDate } from '@/types/api'
 
 const route = useRoute()
 const router = useRouter()
@@ -49,6 +51,9 @@ const to = computed(() => (range.value.to > MAX_DATE ? MAX_DATE : range.value.to
 const { data, loading, error, reload } = useAsyncData(() => calendarApi.range(from.value, to.value))
 watch([from, to], reload, { immediate: true })
 const entries = computed(() => data.value ?? [])
+
+// The calendar shows only these two (rejected and cancelled requests free the dates).
+const LEGEND_STATUSES = [RequestStatus.APPROVED, RequestStatus.PENDING]
 
 const selected = ref<CalendarEntry | null>(null)
 const dialogOpen = ref(false)
@@ -89,8 +94,9 @@ function showWeek(d: IsoDate) {
       <h2 class="ml-2 text-lg font-medium" aria-live="polite">{{ title }}</h2>
       <span v-if="loading" class="text-xs text-muted-foreground">Loading…</span>
       <div class="ml-auto flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-        <span class="flex items-center gap-1.5"><span class="h-3 w-5 rounded bg-emerald-600" />Approved</span>
-        <span class="flex items-center gap-1.5"><span class="h-3 w-5 rounded border border-dashed border-amber-400 bg-amber-50" />Pending</span>
+        <span v-for="s in LEGEND_STATUSES" :key="s" class="flex items-center gap-1.5">
+          <span :class="cn('h-3 w-5 rounded', STATUS_META[s].chip)" />{{ STATUS_META[s].label }}
+        </span>
         <span class="flex items-center gap-1.5"><span class="h-3 w-5 rounded ring-2 ring-blue-500/60" />You</span>
         <span class="flex items-center gap-1.5"><Flame class="size-3.5 text-orange-600" />{{ BUSY_THRESHOLD }}+ people off</span>
       </div>

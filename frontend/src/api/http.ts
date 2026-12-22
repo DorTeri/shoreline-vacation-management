@@ -46,6 +46,21 @@ export function isApiErrorBody(value: unknown): value is ApiErrorBody {
   return isRecord(value) && isRecord(value.error) && typeof value.error.code === 'string' && typeof value.error.message === 'string'
 }
 
+/**
+ * With `responseType: 'blob'` an error body (e.g. 422 EXPORT_TOO_LARGE) arrives as a Blob.
+ * Parse it back to JSON so toApiError can show the server's message.
+ */
+export async function parseBlobErrorBody(error: unknown): Promise<unknown> {
+  if (axios.isAxiosError(error) && error.response?.data instanceof Blob) {
+    try {
+      error.response.data = JSON.parse(await error.response.data.text())
+    } catch {
+      // Not JSON: toApiError falls back to a generic message.
+    }
+  }
+  return error
+}
+
 /** Normalizes any thrown value into something a form can display. */
 export function toApiError(error: unknown): ApiError {
   if (axios.isAxiosError(error)) {

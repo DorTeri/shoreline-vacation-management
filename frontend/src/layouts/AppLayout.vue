@@ -50,7 +50,7 @@ async function logout() {
 <template>
   <div class="min-h-screen bg-muted/40">
     <header class="sticky top-0 z-30 border-b bg-background/95 backdrop-blur">
-      <div class="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4">
+      <div class="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 sm:gap-6">
         <RouterLink to="/" class="flex items-center gap-2 font-semibold">
           <span class="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground"><Plane class="size-4" /></span>
           Vacations
@@ -64,7 +64,8 @@ async function logout() {
             active-class="bg-muted text-foreground font-medium"
           >
             <component :is="link.icon" class="size-4" />
-            <span class="hidden sm:inline">{{ link.label }}</span>
+            <!-- The label stays readable by screen readers when the icon is shown alone. -->
+            <span class="sr-only sm:not-sr-only">{{ link.label }}</span>
           </RouterLink>
         </nav>
         <div class="ml-auto flex items-center gap-2">

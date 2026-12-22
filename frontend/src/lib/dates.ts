@@ -56,8 +56,13 @@ export const formatDayMonth = (d: IsoDate) => dayMonthFmt.format(toMs(d))
 export const formatWeekday = (d: IsoDate) => weekdayFmt.format(toMs(d))
 export const formatRange = (start: IsoDate, end: IsoDate) =>
   start === end ? formatDate(start) : `${formatDayMonth(start)} → ${formatDate(end)}`
-export const formatDateTime = (iso: string) =>
-  new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
+
+// Timestamps (createdAt, ...) are instants, not calendar dates: shown in the browser's time zone.
+// Slicing the ISO string would give the UTC date, a day off for late-evening or early-morning events.
+const localDateFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+const localDateTimeFmt = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+export const formatTimestampDate = (iso: string) => localDateFmt.format(new Date(iso))
+export const formatDateTime = (iso: string) => localDateTimeFmt.format(new Date(iso))
 
 export function timeAgo(iso: string): string {
   const seconds = Math.round((Date.now() - Date.parse(iso)) / 1000)
