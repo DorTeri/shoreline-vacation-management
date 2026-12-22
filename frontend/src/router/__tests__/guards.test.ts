@@ -15,6 +15,7 @@ vi.mock('@/views/LoginView.vue', () => page)
 vi.mock('@/views/MyRequestsView.vue', () => page)
 vi.mock('@/views/ReviewView.vue', () => page)
 vi.mock('@/views/CalendarView.vue', () => page)
+vi.mock('@/views/EmployeesView.vue', () => page)
 vi.mock('@/views/NotFoundView.vue', () => page)
 
 /** A fresh router (and auth store) per test, signed in with `role` or signed out. */
@@ -52,6 +53,11 @@ describe('router guards', () => {
 
   it('keeps validators out of "my requests"', async () => {
     expect(await visit('/my-requests', Role.VALIDATOR)).toBe('/review')
+  })
+
+  it('opens employee management to validators only', async () => {
+    expect(await visit('/employees', Role.VALIDATOR)).toBe('/employees')
+    expect(await visit('/employees', Role.REQUESTER)).toBe('/my-requests')
   })
 
   it('lets both roles open the calendar', async () => {

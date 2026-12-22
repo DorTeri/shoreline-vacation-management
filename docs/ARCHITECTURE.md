@@ -34,7 +34,7 @@ src/
   handlers/                thin HTTP adapters: one parser (DTO) + one handler per route
   dto/                     zod schemas (request DTOs) + response mappers (entity -> DTO)
   domain/                  pure business rules, dates, errors, enums (no I/O, unit-tested)
-  services/                use cases (auth, vacation requests, calendar, balance, notifications, users)
+  services/                use cases (auth, vacation requests, calendar, balance, notifications, users, employees)
   events/                  in-process domain event bus + subscribers (audit trail, notifications)
   database/                data source, entities, migrations, create-db + seed scripts
   config/                  validated environment
@@ -60,12 +60,13 @@ failed notification write rolls back the whole operation.
 
 **Business rules** live in `domain/vacationRules.ts` as pure functions (`assertValidRange`,
 `assertNotInPast`, `assertNotStarted`, `assertEditableByOwner`, `assertRejectionComment`, `assertWithinBalance`,
-plus the role checks `assertCanSubmit`, `assertCanReview`, `assertCanSeeTeamRequests`), and are called by the
-service. Overlap is checked by the service (query) **and** the DB constraint (mapped to the same 409).
+plus the role checks `assertCanSubmit`, `assertCanReview`, `assertCanSeeTeamRequests`, and for employee management
+`assertCanManageEmployees`, `assertManageableEmployee`, `assertAllowanceCoversReserved`, `assertNoPendingRequests`),
+and are called by the service. Overlap is checked by the service (query) **and** the DB constraint (mapped to the same 409).
 
 ### Data model
 
-- `users`: id (uuid), email (unique ignoring case: index on `lower(email)`), full_name, password_hash (bcrypt), role (`REQUESTER|VALIDATOR`), annual_allowance (int, default 25), created_at.
+- `users`: id (uuid), email (unique ignoring case: index on `lower(email)`), full_name, password_hash (bcrypt), role (`REQUESTER|VALIDATOR`), annual_allowance (int ≥ 0, default 25), is_active (bool, default true; added by migration `EmployeeStatus`), created_at.
 - `vacation_requests`: id, user_id → users, start_date (date), end_date (date), reason (nullable), status, reviewer_id (nullable), review_comment (nullable), reviewed_at, created_at, updated_at.
   `CHECK (end_date >= start_date)`, `EXCLUDE USING gist (user_id WITH =, daterange(start_date, end_date, '[]') WITH &&) WHERE (status IN ('PENDING','APPROVED'))`, a `CHECK` that a rejection has a comment, btree indexes on (status), (user_id), (start_date, end_date).
   `created_at` / `updated_at` default to `clock_timestamp()`.
@@ -92,6 +93,10 @@ service. Overlap is checked by the service (query) **and** the DB constraint (ma
 | GET | /requests/:id/conflicts | VALIDATOR | Teammates off during the same dates (feature) |
 | GET | /calendar?from&to | authenticated | Pending + approved overlapping range (≤ 93 days) |
 | GET | /users | VALIDATOR | Users list for the filter |
+| GET | /employees | VALIDATOR | Requester accounts, active and inactive (feature) |
+| POST | /employees | VALIDATOR | Create a requester: name, email, initial password, allowance (feature) |
+| PUT | /employees/:id | VALIDATOR | Edit a requester's name, email and allowance (feature) |
+| POST | /employees/:id/deactivate, /employees/:id/reactivate | VALIDATOR | Soft deactivation and reactivation (feature) |
 | GET | /notifications | authenticated | Latest notifications + unread count (feature) |
 | POST | /notifications/:id/read, /notifications/read-all | authenticated | Mark read |
 
@@ -111,21 +116,23 @@ src/
   lib/          pure helpers: calendar grid, dates, URL query parsing, form validation, status styles
   router/       routes with meta { roles }, global guard: nothing reachable without login
   layouts/      AppLayout (nav by role, notification bell, user menu)
-  views/        Login, MyRequests, Review (validator), Calendar, Forbidden/NotFound
-  components/   ui/ (shadcn), requests/, calendar/, notifications/
+  views/        Login, MyRequests, Review and Employees (validator), Calendar, NotFound
+  components/   ui/ (shadcn), requests/, calendar/, employees/, notifications/
 ```
 
 Calendar is custom-built (month + week view): a pure `buildMonthGrid / buildWeekGrid` function
 (unit-tested) feeds a presentational grid. Approved = solid green, Pending = dashed amber.
 Clicking an entry opens a details dialog; validators get Approve / Reject buttons there.
 
-## 4. My 5 features
+## 4. My features
 
 1. **Leave balance**: annual allowance in working days, enforced server-side, shown live in the request form.
 2. **Request history (audit trail)**: every transition stored with actor + comment, shown as a timeline.
 3. **In-app notifications**: requesters hear about decisions, validators about new / edited / cancelled requests. Bell with unread count.
 4. **Team conflict insight**: when reviewing, the validator sees who else is off on those dates; the calendar flags busy days.
 5. **CSV export**: validators export the filtered request list (payroll / HR handoff).
+6. **Employee management** (added last): validators create and edit requester accounts, set each one's yearly
+   allowance and deactivate or reactivate them. See section 8.
 
 ## 5. Tests
 
@@ -133,7 +140,8 @@ Clicking an entry opens a details dialog; validators get Approve / Reject button
 - **Integration** (real Postgres DB `vacation_management_test`, through the real CEF handler, on a fixed clock):
   rules 1–6 end-to-end, auth (401/403, deleted user, bad claims), permissions per role, concurrent approval (409),
   DB constraints, unknown fields, date bounds, pagination order, export limit, calendar range.
-- **Frontend**: router guard, auth store, form rules, URL query parsing, `useAsyncData`, review actions, calendar grid.
+- **Frontend**: router guard, auth store, form rules, URL query parsing, `useAsyncData`, review actions, employee form
+  and page, calendar grid.
 
 ## 6. Self-review of this plan (risks checked before coding)
 
@@ -170,3 +178,24 @@ Made after a review of the finished app, grouped into commits by area.
 - **Frontend**: loading, error and empty states with Retry everywhere data is loaded; stale responses ignored;
   network errors no longer sign the user out; invalid URL parameters fall back to defaults; an accessible
   dialog to confirm cancellation; mobile layouts; demo accounts left out of production builds.
+
+## 8. Employee management (sixth feature)
+
+Added after the review, without new layers: one service (`EmployeeService`), one DTO module, one handler module,
+one migration, and the existing route policy, error mapping, balance logic and row lock.
+
+- **Who**: validators only, checked by `x-auth: VALIDATOR` and again in the service. Only requester accounts can be
+  created or changed; a validator target is a 403. There is no admin role.
+- **Allowance**: one value per employee, used for every year by the existing balance logic. A change applies to the
+  current and later years at once; past years are recomputed with it too, since no per-year history is kept. The new
+  value must cover the pending and approved working days of the current year and every later year
+  (`422 ALLOWANCE_BELOW_RESERVED`); past years do not block a change.
+- **Concurrency**: updates and deactivation lock the user row (`SELECT … FOR UPDATE`), the lock every vacation request
+  write already takes. A request and an allowance cut, or a request and a deactivation, are therefore serialized, and
+  the request service checks `is_active` again under that lock.
+- **Deactivation is soft** (`users.is_active = false`): requests, history, approved vacations and notifications stay.
+  Login answers `401 ACCOUNT_INACTIVE` (only after a correct password), and existing tokens are refused because
+  `AuthService.authenticate` loads the user on every call. Deactivation is refused while requests are pending
+  (`409 PENDING_REQUESTS_EXIST`); nothing is cancelled or rejected automatically.
+- **Emails** are normalised like the login DTO (trimmed, lower-case). The unique index on `lower(email)` backs the
+  service check, and its violation is translated to the same `409 EMAIL_TAKEN`.

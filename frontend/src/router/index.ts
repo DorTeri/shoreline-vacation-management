@@ -38,6 +38,12 @@ export const routes: RouteRecordRaw[] = [
         meta: { roles: [Role.VALIDATOR], title: 'Review requests' },
       },
       {
+        path: 'employees',
+        name: RouteName.EMPLOYEES,
+        component: () => import('@/views/EmployeesView.vue'),
+        meta: { roles: [Role.VALIDATOR], title: 'Employees' },
+      },
+      {
         path: 'calendar',
         name: RouteName.CALENDAR,
         component: () => import('@/views/CalendarView.vue'),

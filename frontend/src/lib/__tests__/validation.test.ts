@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { REASON_MAX_LENGTH } from '@/types/api'
-import { reviewCommentError, validateRequestForm } from '../validation'
+import { reviewCommentError, validateEmployeeForm, validateRequestForm } from '../validation'
 
 const TODAY = '2027-03-10'
 const form = (startDate: string, endDate: string, reason = '') => ({ startDate, endDate, reason })
@@ -48,5 +48,34 @@ describe('review comment', () => {
 
   it('is optional to approve', () => {
     expect(reviewCommentError('approve', '')).toBeUndefined()
+  })
+})
+
+describe('employee form validation', () => {
+  const employee = (patch: Partial<Parameters<typeof validateEmployeeForm>[0]> = {}) => ({
+    fullName: 'Erin Walsh',
+    email: 'erin@example.com',
+    annualAllowance: '25',
+    password: 'Welcome2027!',
+    ...patch,
+  })
+
+  it('accepts a valid new employee, including an allowance of 0', () => {
+    expect(validateEmployeeForm(employee(), { isNew: true })).toEqual({})
+    expect(validateEmployeeForm(employee({ annualAllowance: 0 }), { isNew: true })).toEqual({})
+  })
+
+  it('only accepts a whole, non-negative allowance within the limit', () => {
+    for (const annualAllowance of ['', '-1', '2.5', 'ten', '366']) {
+      expect(validateEmployeeForm(employee({ annualAllowance }), { isNew: false })).toHaveProperty('annualAllowance')
+    }
+  })
+
+  it('requires a name, a valid email and, for a new account only, a long enough password', () => {
+    const errors = validateEmployeeForm(employee({ fullName: '  ', email: 'erin@', password: 'short' }), {
+      isNew: true,
+    })
+    expect(Object.keys(errors).sort()).toEqual(['email', 'fullName', 'password'])
+    expect(validateEmployeeForm(employee({ password: '' }), { isNew: false })).toEqual({})
   })
 })

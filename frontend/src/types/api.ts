@@ -38,6 +38,7 @@ export const ErrorCode = {
   VALIDATION_FAILED: 'VALIDATION_FAILED',
   UNAUTHENTICATED: 'UNAUTHENTICATED',
   INVALID_CREDENTIALS: 'INVALID_CREDENTIALS',
+  ACCOUNT_INACTIVE: 'ACCOUNT_INACTIVE',
   FORBIDDEN: 'FORBIDDEN',
   NOT_FOUND: 'NOT_FOUND',
   END_BEFORE_START: 'END_BEFORE_START',
@@ -48,6 +49,9 @@ export const ErrorCode = {
   INSUFFICIENT_BALANCE: 'INSUFFICIENT_BALANCE',
   RANGE_TOO_LARGE: 'RANGE_TOO_LARGE',
   EXPORT_TOO_LARGE: 'EXPORT_TOO_LARGE',
+  EMAIL_TAKEN: 'EMAIL_TAKEN',
+  ALLOWANCE_BELOW_RESERVED: 'ALLOWANCE_BELOW_RESERVED',
+  PENDING_REQUESTS_EXIST: 'PENDING_REQUESTS_EXIST',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
   NETWORK: 'NETWORK',
   UNKNOWN: 'UNKNOWN',
@@ -58,6 +62,12 @@ export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode]
 export const REASON_MAX_LENGTH = 500
 export const COMMENT_MAX_LENGTH = 500
 
+/** Same limits as the backend for employee accounts (backend/src/domain/limits.ts). */
+export const DEFAULT_ANNUAL_ALLOWANCE = 25
+export const MAX_ANNUAL_ALLOWANCE = 365
+export const FULL_NAME_MAX_LENGTH = 120
+export const PASSWORD_MIN_LENGTH = 8
+
 export type IsoDate = string
 
 export interface User {
@@ -66,6 +76,26 @@ export interface User {
   fullName: string
   role: Role
   annualAllowance: number
+}
+
+/** A requester account, as the employee management page sees it. */
+export interface Employee {
+  id: string
+  email: string
+  fullName: string
+  annualAllowance: number
+  isActive: boolean
+  createdAt: string
+}
+
+export interface EmployeeInput {
+  fullName: string
+  email: string
+  annualAllowance: number
+}
+
+export interface NewEmployeeInput extends EmployeeInput {
+  password: string
 }
 
 export interface LoginResponse {

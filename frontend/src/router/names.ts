@@ -4,6 +4,7 @@ export const RouteName = {
   HOME: 'home',
   MY_REQUESTS: 'my-requests',
   REVIEW: 'review',
+  EMPLOYEES: 'employees',
   CALENDAR: 'calendar',
   NOT_FOUND: 'not-found',
 } as const

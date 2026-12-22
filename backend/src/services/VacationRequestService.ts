@@ -4,7 +4,7 @@ import { blockingRequestsOverlapping } from "../database/queries";
 import { AuthUser } from "../domain/authUser";
 import { Clock } from "../domain/dates";
 import { RequestStatus, Role } from "../domain/enums";
-import { BusinessRuleError, ErrorCode, NotFoundError } from "../domain/errors";
+import { AuthenticationError, BusinessRuleError, ErrorCode, NotFoundError } from "../domain/errors";
 import {
 	assertCanReview,
 	assertCanSeeTeamRequests,
@@ -247,6 +247,10 @@ export class VacationRequestService {
 			.getRepository(UserEntity)
 			.findOne({ where: { id: userId }, lock: { mode: "pessimistic_write" } });
 		if (!user) throw new NotFoundError("User");
+		// Checked again under the lock: a deactivation can commit between authentication and this write.
+		if (!user.isActive) {
+			throw new AuthenticationError(ErrorCode.UNAUTHENTICATED, "This account has been deactivated.");
+		}
 		return user;
 	}
 

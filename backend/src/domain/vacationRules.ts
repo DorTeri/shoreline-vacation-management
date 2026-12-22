@@ -89,6 +89,45 @@ export function assertCanSubmit(role: Role): void {
 	assertRole(role, Role.REQUESTER, "Only requesters can submit, edit or cancel vacation requests.");
 }
 
+/** Feature "employee management": validators manage requester accounts. */
+export function assertCanManageEmployees(role: Role): void {
+	assertRole(role, Role.VALIDATOR, "Only validators can manage employees.");
+}
+
+/** Employee management only touches requester accounts; validator accounts are out of its reach. */
+export function assertManageableEmployee(targetRole: Role): void {
+	if (targetRole !== Role.REQUESTER) {
+		throw new ForbiddenError("Validator accounts cannot be changed from employee management.");
+	}
+}
+
+/**
+ * An allowance applies to every year, so it must cover the working days already reserved
+ * (pending + approved) in each year it is checked against: the current year and later ones.
+ */
+export function assertAllowanceCoversReserved(allowance: number, reservedByYear: Map<number, number>): void {
+	for (const [year, reserved] of [...reservedByYear].sort(([a], [b]) => a - b)) {
+		if (reserved > allowance) {
+			throw new BusinessRuleError(
+				ErrorCode.ALLOWANCE_BELOW_RESERVED,
+				`The allowance cannot be lower than the ${reserved} working day(s) already reserved in ${year} (pending and approved requests).`,
+				{ year, reservedDays: reserved, allowance },
+			);
+		}
+	}
+}
+
+/** Deactivation never cancels or rejects anything: pending requests must be resolved first. */
+export function assertNoPendingRequests(pendingCount: number): void {
+	if (pendingCount > 0) {
+		throw new ConflictError(
+			ErrorCode.PENDING_REQUESTS_EXIST,
+			`This employee has ${pendingCount} pending request(s). Approve or reject them before deactivating the account.`,
+			{ pendingCount },
+		);
+	}
+}
+
 /** The team-wide views (all requests, export, conflicts, user list) are for validators. */
 export function assertCanSeeTeamRequests(role: Role): void {
 	assertRole(role, Role.VALIDATOR, "Only validators can see the whole team's requests.");

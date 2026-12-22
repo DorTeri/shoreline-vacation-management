@@ -9,11 +9,12 @@ info:
       - `x-auth`        who may call it: `public`, `authenticated` (default) or a role / list of roles.
     Specific paths are declared before parameterised ones: the framework matches in declaration order.
     Errors always use the `Error` shape below. Every non-public route can answer 401 (no, bad or expired
-    token, or a deleted user); routes limited to a role answer 403 to the other role. Request bodies are
+    token, or a deleted or deactivated user); routes limited to a role answer 403 to the other role. Request bodies are
     strict: an unknown field is a 400. Dates are `YYYY-MM-DD` between 2000-01-01 and 2099-12-31.
 components:
   parameters:
     RequestId: { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+    EmployeeId: { in: path, name: id, required: true, schema: { type: string, format: uuid } }
     StatusFilter:
       { in: query, name: status, schema: { type: string, enum: [PENDING, APPROVED, REJECTED, CANCELLED] } }
   securitySchemes:
@@ -30,6 +31,23 @@ components:
         startDate: { type: string, format: date, example: "2027-01-11" }
         endDate: { type: string, format: date, example: "2027-01-15" }
         reason: { type: string, maxLength: 500, nullable: true }
+    EmployeeInput:
+      type: object
+      additionalProperties: false
+      required: [fullName, email, annualAllowance]
+      properties:
+        fullName: { type: string, maxLength: 120, example: Erin Walsh }
+        email: { type: string, format: email, maxLength: 255, description: Trimmed and stored lower-case }
+        annualAllowance: { type: integer, minimum: 0, maximum: 365, example: 25 }
+    NewEmployeeInput:
+      type: object
+      additionalProperties: false
+      required: [fullName, email, password]
+      properties:
+        fullName: { type: string, maxLength: 120, example: Erin Walsh }
+        email: { type: string, format: email, maxLength: 255, description: Trimmed and stored lower-case }
+        password: { type: string, minLength: 8, description: At most 72 bytes (bcrypt) }
+        annualAllowance: { type: integer, minimum: 0, maximum: 365, default: 25 }
     ReviewInput:
       type: object
       additionalProperties: false
@@ -43,10 +61,11 @@ components:
           properties:
             code:
               type: string
-              enum: [VALIDATION_FAILED, UNAUTHENTICATED, INVALID_CREDENTIALS, FORBIDDEN, NOT_FOUND,
-                     END_BEFORE_START, START_IN_PAST, OVERLAPPING_REQUEST, NOT_PENDING,
+              enum: [VALIDATION_FAILED, UNAUTHENTICATED, INVALID_CREDENTIALS, ACCOUNT_INACTIVE, FORBIDDEN,
+                     NOT_FOUND, END_BEFORE_START, START_IN_PAST, OVERLAPPING_REQUEST, NOT_PENDING,
                      REJECTION_COMMENT_REQUIRED, INSUFFICIENT_BALANCE, RANGE_TOO_LARGE,
-                     EXPORT_TOO_LARGE, INTERNAL_ERROR]
+                     EXPORT_TOO_LARGE, EMAIL_TAKEN, ALLOWANCE_BELOW_RESERVED, PENDING_REQUESTS_EXIST,
+                     INTERNAL_ERROR]
             message: { type: string }
             details: { type: object }
 security:
@@ -86,7 +105,7 @@ paths:
                 password: { type: string, example: Password123! }
       responses:
         '200': { description: Token and user }
-        '401': { description: Invalid credentials }
+        '401': { description: Invalid credentials, or a deactivated account (ACCOUNT_INACTIVE) }
 
   /auth/me:
     get:
@@ -286,6 +305,79 @@ paths:
         - { in: query, name: role, schema: { type: string, enum: [REQUESTER, VALIDATOR] } }
       responses:
         '200': { description: Users }
+
+  # ---------------- Employee management ----------------
+  /employees:
+    get:
+      tags: [Employees]
+      summary: Requester accounts, active and inactive (no password hashes)
+      x-auth: VALIDATOR
+      x-handler: handlers/employees#listEmployees
+      responses:
+        '200': { description: Employees }
+    post:
+      tags: [Employees]
+      summary: Create a requester account
+      x-auth: VALIDATOR
+      x-handler: handlers/employees#createEmployee
+      x-inputParser: handlers/employees#parseCreateEmployee
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewEmployeeInput' }
+      responses:
+        '201': { description: Created }
+        '400': { description: Invalid input }
+        '409': { description: Email already used (EMAIL_TAKEN) }
+
+  /employees/:id:
+    put:
+      tags: [Employees]
+      summary: Edit a requester's name, email and annual allowance
+      x-auth: VALIDATOR
+      x-handler: handlers/employees#updateEmployee
+      x-inputParser: handlers/employees#parseUpdateEmployee
+      parameters:
+        - $ref: '#/components/parameters/EmployeeId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmployeeInput' }
+      responses:
+        '200': { description: Updated }
+        '403': { description: Target is a validator }
+        '404': { description: Not found }
+        '409': { description: Email already used (EMAIL_TAKEN) }
+        '422': { description: Allowance below the days reserved this year or later (ALLOWANCE_BELOW_RESERVED) }
+
+  /employees/:id/deactivate:
+    post:
+      tags: [Employees]
+      summary: Deactivate a requester (soft; data is kept, sign-in and tokens refused)
+      x-auth: VALIDATOR
+      x-handler: handlers/employees#deactivateEmployee
+      x-inputParser: handlers/employees#parseEmployeeId
+      parameters:
+        - $ref: '#/components/parameters/EmployeeId'
+      responses:
+        '200': { description: Deactivated }
+        '403': { description: Target is a validator }
+        '409': { description: Has pending requests (PENDING_REQUESTS_EXIST) }
+
+  /employees/:id/reactivate:
+    post:
+      tags: [Employees]
+      summary: Reactivate a requester
+      x-auth: VALIDATOR
+      x-handler: handlers/employees#reactivateEmployee
+      x-inputParser: handlers/employees#parseEmployeeId
+      parameters:
+        - $ref: '#/components/parameters/EmployeeId'
+      responses:
+        '200': { description: Reactivated }
+        '403': { description: Target is a validator }
 
   # ---------------- Notifications ----------------
   /notifications/read-all:

@@ -4,6 +4,7 @@ import { registerHandlerRefs } from "commoneventframework";
 
 import * as __cef_handlers_auth from "../handlers/auth";
 import * as __cef_handlers_calendar from "../handlers/calendar";
+import * as __cef_handlers_employees from "../handlers/employees";
 import * as __cef_handlers_health from "../handlers/health";
 import * as __cef_handlers_notifications from "../handlers/notifications";
 import * as __cef_handlers_requests from "../handlers/requests";
@@ -17,6 +18,14 @@ export class HandlerRegistry {
 			"handlers/auth#parseLogin": __cef_handlers_auth.parseLogin,
 			"handlers/calendar#getCalendar": __cef_handlers_calendar.getCalendar,
 			"handlers/calendar#parseCalendarQuery": __cef_handlers_calendar.parseCalendarQuery,
+			"handlers/employees#createEmployee": __cef_handlers_employees.createEmployee,
+			"handlers/employees#deactivateEmployee": __cef_handlers_employees.deactivateEmployee,
+			"handlers/employees#listEmployees": __cef_handlers_employees.listEmployees,
+			"handlers/employees#parseCreateEmployee": __cef_handlers_employees.parseCreateEmployee,
+			"handlers/employees#parseEmployeeId": __cef_handlers_employees.parseEmployeeId,
+			"handlers/employees#parseUpdateEmployee": __cef_handlers_employees.parseUpdateEmployee,
+			"handlers/employees#reactivateEmployee": __cef_handlers_employees.reactivateEmployee,
+			"handlers/employees#updateEmployee": __cef_handlers_employees.updateEmployee,
 			"handlers/health#health": __cef_handlers_health.health,
 			"handlers/notifications#listNotifications": __cef_handlers_notifications.listNotifications,
 			"handlers/notifications#markAllNotificationsRead": __cef_handlers_notifications.markAllNotificationsRead,

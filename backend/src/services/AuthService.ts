@@ -20,6 +20,7 @@ const tokenClaimsSchema = z.object({
 type TokenClaims = z.infer<typeof tokenClaimsSchema>;
 
 const SESSION_INVALID = "Your session is invalid or has expired. Please sign in again.";
+const ACCOUNT_INACTIVE = "This account has been deactivated. Ask a validator to reactivate it.";
 
 export class AuthService {
 	/** Compared against when the email is unknown, so response time does not reveal which emails exist. */
@@ -43,6 +44,8 @@ export class AuthService {
 		if (!user || !matches) {
 			throw new AuthenticationError(ErrorCode.INVALID_CREDENTIALS, "Invalid email or password.");
 		}
+		// Checked after the password, so only someone who knows it learns that the account exists.
+		if (!user.isActive) throw new AuthenticationError(ErrorCode.ACCOUNT_INACTIVE, ACCOUNT_INACTIVE);
 		return { token: this.sign(user), user };
 	}
 
@@ -57,12 +60,13 @@ export class AuthService {
 
 	/**
 	 * Bearer token -> current user. The token proves who the caller was when signing in; the database
-	 * says who they are now: a deleted user is refused, and a changed role applies immediately.
+	 * says who they are now: a deleted or deactivated user is refused, and a changed role applies immediately.
 	 */
 	async authenticate(token: string): Promise<AuthUser> {
 		const claims = this.verify(token);
 		const user = await this.ds.getRepository(UserEntity).findOneBy({ id: claims.sub });
 		if (!user) throw new AuthenticationError(ErrorCode.UNAUTHENTICATED, SESSION_INVALID);
+		if (!user.isActive) throw new AuthenticationError(ErrorCode.UNAUTHENTICATED, ACCOUNT_INACTIVE);
 		return { id: user.id, email: user.email, fullName: user.fullName, role: user.role };
 	}
 

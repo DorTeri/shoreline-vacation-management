@@ -3,7 +3,7 @@
 A web app to request and validate vacations, with two roles:
 
 - **Requester**: submits vacation requests, edits or cancels them while they are pending, and follows their status.
-- **Validator**: reviews every request (filter by status and employee, paginated) and approves or rejects it. A rejection needs a comment.
+- **Validator**: reviews every request (filter by status and employee, paginated) and approves or rejects it. A rejection needs a comment. Validators also manage requester accounts and their yearly allowance.
 
 Both roles share a **team calendar** (month and week views). Validators can approve or reject pending requests straight from it.
 
@@ -39,7 +39,7 @@ backend/                 Node.js API on the Common Event Framework
     handlers/            thin adapters: one DTO parser + one handler per route
     dto/                 zod request schemas, response DTO mappers, CSV
     domain/              pure business rules, dates, errors, enums, limits (no I/O)
-    services/            use cases: requests, calendar, balance, auth, notifications, users
+    services/            use cases: requests, calendar, balance, auth, notifications, users, employees
     events/              in-process domain events -> audit trail + notifications
     database/            entities, migrations, shared queries, create/migrate/seed scripts
     container.ts         composition root (manual dependency injection)
@@ -52,8 +52,8 @@ frontend/                Vue 3 application
   src/router             routes + guard (nothing but /login without a session)
   src/composables        useAsyncData (loading/error/stale responses), useDeepLinkDialog
   src/lib                pure helpers: dates, calendar grid, URL query parsing, form validation, status styles
-  src/views              Login, MyRequests, Review, Calendar, NotFound
-  src/components         requests/, calendar/, notifications/, ui/ (generated shadcn-vue)
+  src/views              Login, MyRequests, Review, Employees, Calendar, NotFound
+  src/components         requests/, calendar/, employees/, notifications/, ui/ (generated shadcn-vue)
 docs/ARCHITECTURE.md     the plan written before coding, with the decisions taken since
 ```
 
@@ -120,11 +120,11 @@ GitHub Actions (`.github/workflows/ci.yml`) runs type-check, lint, format check,
 
 ```bash
 cd backend
-npm test            # 118 tests: 40 unit + 78 integration (needs PostgreSQL, nothing to set up by hand)
+npm test            # 141 tests: 44 unit + 97 integration (needs PostgreSQL, nothing to set up by hand)
 npm run test:unit   # unit tests only, no database
 
 cd frontend
-npm test            # 38 tests
+npm test            # 49 tests
 ```
 
 **Backend.** The integration tests use their own database, **`vacation_management_test`**, which is created and migrated before the run with the credentials from `backend/.env`. They never touch the demo database. Every test starts from empty tables.
@@ -139,6 +139,7 @@ npm test            # 38 tests
 - URL query parsing, including invalid calendar dates;
 - `useAsyncData` (errors, retry, an older response arriving late);
 - the review actions component;
+- the employee form (validation, server errors shown on the right field) and the employees page (search, refused deactivation);
 - the calendar grid.
 
 ### Business rules: where they are enforced and tested
@@ -152,7 +153,9 @@ npm test            # 38 tests
 | 5. A rejection needs a comment | `assertRejectionComment` (blank or whitespace is refused) | `CHECK (status <> 'REJECTED' OR length(btrim(review_comment)) > 0)`, translated to the same API error | Same files |
 | 6. Only validators approve or reject | Route policy `x-auth: VALIDATOR` **and** `assertCanReview` in the service | None | Same files, plus `permissions.test.ts`; includes **two validators at once: one 200, one 409** |
 
-## My 5 features
+## My features
+
+The brief asks for five; employee management was added last as a sixth.
 
 ### 1. Leave balance (yearly allowance in working days)
 
@@ -195,6 +198,29 @@ npm test            # 38 tests
 - **Why**: HR and payroll work in spreadsheets, and exporting is how the data gets to them.
 - **Try it**: as Claire, open *Review*, choose filters and click *Export CSV*. API: `GET /requests/export?status=APPROVED`.
 
+### 6. Employee management
+
+- **What it does**:
+  - Validators get an *Employees* page listing every requester with their email, annual allowance and status (Active or Inactive), with a search box and a status filter.
+  - They can create a requester (full name, email, initial password, allowance: 25 by default), edit the name, email and allowance, and deactivate or reactivate the account.
+- **Why**: the allowance was 25 days for everyone and accounts only came from the seed. Real teams have part-timers, new joiners and leavers; a validator can now handle that without touching the database.
+- **Business rules**:
+  - Accounts created here are always requesters. Validator accounts cannot be edited, deactivated or reactivated through these routes (403). There is no admin role: the route policy (`x-auth: VALIDATOR`) and the service both check the caller.
+  - Emails are trimmed and lower-cased, as at login, and unique whatever their case (`409 EMAIL_TAKEN`, backed by the database's unique index).
+  - Passwords are hashed with the same bcrypt settings as the seed (at least 8 characters, at most 72 bytes, the bcrypt limit). No response contains a password hash.
+  - The allowance is a whole number from 0 to 365. The upper bound is a technical limit, not a business rule.
+- **How an allowance change affects balances**:
+  - An employee has a single allowance, and the existing balance logic computes every year's balance from it. It is not stored per year.
+  - So a change applies at once to the current year and every later year. Past years are shown with the new value too, because there is no per-year history of allowances.
+  - The new value must cover the working days already reserved (pending and approved) in the current year and in every later year. Otherwise the change is refused with `422 ALLOWANCE_BELOW_RESERVED`, naming the year and the number of days. Past years don't block a change: they are closed.
+  - The update locks the employee's row, the same lock a vacation request takes, so a new request and an allowance cut for the same person run one after the other. A test sends both at once: exactly one succeeds.
+- **Deactivation (soft, never a deletion)**:
+  - A flag (`users.is_active`) is set. Requests, their history, approved vacations (still shown on the calendar) and notifications are all kept.
+  - A deactivated account cannot sign in (`401 ACCOUNT_INACTIVE`, given only after a correct password). An existing token stops working at its next call, because every call loads the user from the database. A request write that was already in flight is refused under the row lock.
+  - Deactivation is refused while the employee has pending requests (`409 PENDING_REQUESTS_EXIST`). Nothing is cancelled or rejected silently: the validator resolves them first, and the dialog links to them.
+  - Reactivation restores access, with all history intact.
+- **Try it**: as Claire, open *Employees* and click *New employee*. Give the new employee 12 days, then sign in as them: the balance card shows 12. Submit a 5-day request. As Claire, try lowering the allowance to 4: refused. Try deactivating: refused while the request is pending. Reject the request, deactivate, and the employee's open session ends. API: `GET /employees`, `POST /employees`, `PUT /employees/:id`, `POST /employees/:id/deactivate`, `POST /employees/:id/reactivate`.
+
 ## Technical decisions
 
 **The Common Event Framework, used as intended.**
@@ -205,8 +231,8 @@ npm test            # 38 tests
 
 **A thin pipeline on top of the framework** (`src/http/dispatch.ts`): match the route, apply its **route policy**, run the **input parser (DTO)**, run the **handler**, and map any error in one place.
 - **Policies sit next to each route** in `root.yaml` (`x-auth: public | authenticated | VALIDATOR | [roles]`). Routes are **closed by default**: one without `x-auth` needs a session. A test checks that only `GET /health` and `POST /auth/login` are public. The framework's ops routes (`/context`, `/info`, `/parameter-store/*`) are validator-only, and `/doc` is public.
-- **Authentication runs before input parsing**, so an anonymous caller gets a 401, never a validation message. Each authenticated call loads the user: a deleted user's token stops working, and a role change applies at once.
-- **Services check roles again** (`assertCanSubmit`, `assertCanReview`, `assertCanSeeTeamRequests`), so a use case is safe whoever calls it.
+- **Authentication runs before input parsing**, so an anonymous caller gets a 401, never a validation message. Each authenticated call loads the user: a deleted or deactivated user's token stops working, and a role change applies at once.
+- **Services check roles again** (`assertCanSubmit`, `assertCanReview`, `assertCanSeeTeamRequests`, `assertCanManageEmployees`), so a use case is safe whoever calls it.
 
 **Layers and types.**
 - **Layers**: `handlers` are HTTP adapters with no logic; `services` hold the use cases and transactions; `domain` holds pure rules with no I/O.
@@ -218,7 +244,7 @@ npm test            # 38 tests
 **No Command pattern, but side effects kept out of the use cases.** Services expose plain methods (`create`, `approve` …). The audit trail and notifications subscribe to typed **domain events**. Events are published with the transaction's `EntityManager`, so a failed side effect rolls back the change.
 
 **Correct under concurrency.**
-- Every write locks the owner's user row (`SELECT … FOR UPDATE`), so two submissions from the same user are serialized and the overlap and balance checks never read stale data.
+- Every write locks the owner's user row (`SELECT … FOR UPDATE`), so two submissions from the same user are serialized and the overlap and balance checks never read stale data. Allowance changes and deactivation take the same lock.
 - Reviews lock the request row, so two validators can't both decide: the second gets `409 NOT_PENDING`.
 - The database's exclusion and check constraints are the last line of defence. Their violations are translated into the same API errors.
 - The one "overlaps these dates" query is shared (`database/queries.ts`) by the overlap rule, the balance, the calendar and the conflicts panel.
@@ -244,7 +270,7 @@ npm test            # 38 tests
 - Statuses and colours are defined once (`lib/status.ts`). Approved is solid green and Pending is dashed amber, so they differ by colour **and** shape.
 - Below the `md` breakpoint, request lists become cards so the actions stay reachable. The month view shows coloured dots, and tapping a day lists who is off.
 
-**Manual dependency injection.** `container.ts` builds the services once per process (once per warm Lambda). Tests build the same container with a fixed clock. A DI framework would add weight for six services.
+**Manual dependency injection.** `container.ts` builds the services once per process (once per warm Lambda). Tests build the same container with a fixed clock. A DI framework would add weight for seven services.
 
 ## Known limitations
 
@@ -252,7 +278,11 @@ npm test            # 38 tests
 - One team and one validator pool: no departments, no per-team calendars, no delegation.
 - The JWT is stored in `localStorage`, which an XSS bug could read. An httpOnly cookie with CSRF protection would be safer. There is no refresh token: the session lasts 8 h.
 - No login rate limiting or account lockout. On AWS Lambda this belongs in front of the function (API Gateway throttling or a WAF rule) rather than in process memory.
-- No user management UI: users come from the seed.
+- Validator accounts still come from the seed: employee management covers requesters only, by design.
+- There is no password reset or change: a validator sets the initial password when creating the account.
+- Account changes (creation, edits, deactivation) are not in the request audit trail, which records vacation requests only.
+- Reactivating an account makes its existing, unexpired tokens work again (sessions last 8 h).
+- The employees page loads every requester at once and filters in the browser. That suits a team; a large company would need server-side search and pagination.
 - Notifications are polled every 30 s; there are no WebSockets, SSE or e-mails.
 - "Today" for the past-date rule is the server's `APP_TIMEZONE`. A browser in another time zone can briefly disagree around midnight; the server's answer wins.
 - Requesters see teammates' names and dates in the calendar (as required), but not their reasons.

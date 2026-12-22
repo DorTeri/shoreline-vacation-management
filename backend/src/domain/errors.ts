@@ -6,6 +6,7 @@ export const ErrorCode = {
 	VALIDATION_FAILED: "VALIDATION_FAILED",
 	UNAUTHENTICATED: "UNAUTHENTICATED",
 	INVALID_CREDENTIALS: "INVALID_CREDENTIALS",
+	ACCOUNT_INACTIVE: "ACCOUNT_INACTIVE",
 	FORBIDDEN: "FORBIDDEN",
 	NOT_FOUND: "NOT_FOUND",
 	END_BEFORE_START: "END_BEFORE_START",
@@ -16,6 +17,9 @@ export const ErrorCode = {
 	INSUFFICIENT_BALANCE: "INSUFFICIENT_BALANCE",
 	RANGE_TOO_LARGE: "RANGE_TOO_LARGE",
 	EXPORT_TOO_LARGE: "EXPORT_TOO_LARGE",
+	EMAIL_TAKEN: "EMAIL_TAKEN",
+	ALLOWANCE_BELOW_RESERVED: "ALLOWANCE_BELOW_RESERVED",
+	PENDING_REQUESTS_EXIST: "PENDING_REQUESTS_EXIST",
 	INTERNAL_ERROR: "INTERNAL_ERROR",
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -45,7 +49,10 @@ export class ValidationError extends DomainError {
 export class AuthenticationError extends DomainError {
 	readonly status = 401;
 	constructor(
-		code: typeof ErrorCode.UNAUTHENTICATED | typeof ErrorCode.INVALID_CREDENTIALS = ErrorCode.UNAUTHENTICATED,
+		code:
+			| typeof ErrorCode.UNAUTHENTICATED
+			| typeof ErrorCode.INVALID_CREDENTIALS
+			| typeof ErrorCode.ACCOUNT_INACTIVE = ErrorCode.UNAUTHENTICATED,
 		message = "Authentication required.",
 	) {
 		super(code, message);

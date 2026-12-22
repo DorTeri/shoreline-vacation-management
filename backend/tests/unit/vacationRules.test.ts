@@ -2,8 +2,12 @@ import { describe, expect, it } from "vitest";
 import { RequestStatus, Role } from "../../src/domain/enums";
 import { BusinessRuleError, ConflictError, DomainError, ForbiddenError } from "../../src/domain/errors";
 import {
+	assertAllowanceCoversReserved,
 	assertCalendarRange,
+	assertCanManageEmployees,
 	assertCanReview,
+	assertManageableEmployee,
+	assertNoPendingRequests,
 	assertEditableByOwner,
 	assertNoOverlap,
 	assertNotInPast,
@@ -134,5 +138,37 @@ describe("Calendar range", () => {
 	});
 	it("rejects more than 93 days", () => {
 		expect(caught(() => assertCalendarRange("2027-01-01", "2027-06-01")).code).toBe("RANGE_TOO_LARGE");
+	});
+});
+
+describe("Feature: employee management", () => {
+	it("is for validators only", () => {
+		expect(() => assertCanManageEmployees(Role.VALIDATOR)).not.toThrow();
+		expect(caught(() => assertCanManageEmployees(Role.REQUESTER))).toBeInstanceOf(ForbiddenError);
+	});
+
+	it("never targets a validator account", () => {
+		expect(() => assertManageableEmployee(Role.REQUESTER)).not.toThrow();
+		expect(caught(() => assertManageableEmployee(Role.VALIDATOR))).toBeInstanceOf(ForbiddenError);
+	});
+
+	it("accepts an allowance equal to the days reserved, and refuses one below them (earliest year reported)", () => {
+		const reserved = new Map([
+			[2028, 12],
+			[2027, 9],
+		]);
+		expect(() => assertAllowanceCoversReserved(12, reserved)).not.toThrow();
+		expect(() => assertAllowanceCoversReserved(0, new Map())).not.toThrow();
+		const error = caught(() => assertAllowanceCoversReserved(8, reserved));
+		expect(error).toBeInstanceOf(BusinessRuleError);
+		expect(error.code).toBe("ALLOWANCE_BELOW_RESERVED");
+		expect(error.details).toMatchObject({ year: 2027, reservedDays: 9, allowance: 8 });
+	});
+
+	it("refuses to deactivate while requests are pending", () => {
+		expect(() => assertNoPendingRequests(0)).not.toThrow();
+		const error = caught(() => assertNoPendingRequests(2));
+		expect(error).toBeInstanceOf(ConflictError);
+		expect(error.code).toBe("PENDING_REQUESTS_EXIST");
 	});
 });

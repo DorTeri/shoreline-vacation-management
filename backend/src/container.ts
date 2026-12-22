@@ -8,6 +8,7 @@ import { registerNotificationSubscriber } from "./events/notificationSubscriber"
 import { AuthService } from "./services/AuthService";
 import { BalanceService } from "./services/BalanceService";
 import { CalendarService } from "./services/CalendarService";
+import { EmployeeService } from "./services/EmployeeService";
 import { NotificationService } from "./services/NotificationService";
 import { UserService } from "./services/UserService";
 import { VacationRequestService } from "./services/VacationRequestService";
@@ -20,6 +21,7 @@ export interface Container {
 	calendar: CalendarService;
 	notifications: NotificationService;
 	users: UserService;
+	employees: EmployeeService;
 }
 
 export function buildContainer(deps: { dataSource: DataSource; clock?: Clock }): Container {
@@ -39,6 +41,7 @@ export function buildContainer(deps: { dataSource: DataSource; clock?: Clock }):
 		calendar: new CalendarService(ds),
 		notifications: new NotificationService(ds),
 		users: new UserService(ds),
+		employees: new EmployeeService(ds, clock, balance),
 	};
 }
 

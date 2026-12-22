@@ -7,6 +7,7 @@ export const RuleConstraint = {
 	NO_OVERLAP: "excl_vacation_no_overlap",
 	VALID_DATES: "chk_vacation_dates",
 	REJECTION_COMMENT: "chk_rejection_comment",
+	UNIQUE_EMAIL: "uq_users_email_lower",
 } as const;
 
 /**
@@ -28,6 +29,8 @@ export function translateDatabaseError(error: unknown): DomainError | undefined 
 				ErrorCode.REJECTION_COMMENT_REQUIRED,
 				"A comment is required to reject a request.",
 			);
+		case RuleConstraint.UNIQUE_EMAIL:
+			return new ConflictError(ErrorCode.EMAIL_TAKEN, "Another account already uses this email.");
 		default:
 			return undefined;
 	}

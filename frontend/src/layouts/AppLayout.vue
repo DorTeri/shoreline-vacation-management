@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CalendarDays, ClipboardCheck, LogOut, Plane } from '@lucide/vue'
+import { CalendarDays, ClipboardCheck, LogOut, Plane, Users } from '@lucide/vue'
 import { computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import NotificationBell from '@/components/notifications/NotificationBell.vue'
@@ -22,9 +22,12 @@ const notifications = useNotificationsStore()
 const router = useRouter()
 
 const links = computed(() => [
-  auth.isRequester
-    ? { name: RouteName.MY_REQUESTS, label: 'My requests', icon: Plane }
-    : { name: RouteName.REVIEW, label: 'Review', icon: ClipboardCheck },
+  ...(auth.isRequester
+    ? [{ name: RouteName.MY_REQUESTS, label: 'My requests', icon: Plane }]
+    : [
+        { name: RouteName.REVIEW, label: 'Review', icon: ClipboardCheck },
+        { name: RouteName.EMPLOYEES, label: 'Employees', icon: Users },
+      ]),
   { name: RouteName.CALENDAR, label: 'Team calendar', icon: CalendarDays },
 ])
 

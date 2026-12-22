@@ -1,6 +1,9 @@
 import { isValidDate, MAX_DATE, MIN_DATE } from '@/lib/dates'
 import {
   COMMENT_MAX_LENGTH,
+  FULL_NAME_MAX_LENGTH,
+  MAX_ANNUAL_ALLOWANCE,
+  PASSWORD_MIN_LENGTH,
   REASON_MAX_LENGTH,
   type IsoDate,
   type ReviewDecision,
@@ -38,4 +41,35 @@ export function reviewCommentError(decision: ReviewDecision, comment: string): s
   if (decision === 'reject' && !comment.trim()) return 'A comment is required to reject a request.'
   if (comment.trim().length > COMMENT_MAX_LENGTH) return `At most ${COMMENT_MAX_LENGTH} characters.`
   return undefined
+}
+
+export interface EmployeeForm {
+  fullName: string
+  email: string
+  /** Text from a number input: '' when empty. */
+  annualAllowance: string | number
+  password: string
+}
+export type EmployeeFormErrors = Partial<Record<keyof EmployeeForm, string>>
+
+/** A light format check; the server normalises and validates the email for real. */
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+/** Same rules as POST/PUT /employees. The password is only asked for (and checked) when creating. */
+export function validateEmployeeForm(form: EmployeeForm, options: { isNew: boolean }): EmployeeFormErrors {
+  const errors: EmployeeFormErrors = {}
+  const name = form.fullName.trim()
+  if (!name) errors.fullName = 'Full name is required.'
+  else if (name.length > FULL_NAME_MAX_LENGTH) errors.fullName = `At most ${FULL_NAME_MAX_LENGTH} characters.`
+
+  if (!EMAIL_PATTERN.test(form.email.trim())) errors.email = 'Enter a valid email.'
+
+  const allowance = String(form.annualAllowance).trim()
+  if (!/^\d+$/.test(allowance)) errors.annualAllowance = 'Enter a whole number of days (0 or more).'
+  else if (Number(allowance) > MAX_ANNUAL_ALLOWANCE) errors.annualAllowance = `At most ${MAX_ANNUAL_ALLOWANCE} days.`
+
+  if (options.isNew && form.password.length < PASSWORD_MIN_LENGTH) {
+    errors.password = `At least ${PASSWORD_MIN_LENGTH} characters.`
+  }
+  return errors
 }

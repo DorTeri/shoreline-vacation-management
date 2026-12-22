@@ -3,8 +3,11 @@ import type {
   Balance,
   CalendarResponse,
   Conflict,
+  Employee,
+  EmployeeInput,
   IsoDate,
   LoginResponse,
+  NewEmployeeInput,
   NotificationList,
   Page,
   RequestFilters,
@@ -54,6 +57,14 @@ export const calendarApi = {
 export const usersApi = {
   list: (role?: Role) => http.get<User[]>('/users', { params: { role } }).then((r) => r.data),
   myBalance: (year?: number) => http.get<Balance>('/me/balance', { params: { year } }).then((r) => r.data),
+}
+
+export const employeesApi = {
+  list: () => http.get<Employee[]>('/employees').then((r) => r.data),
+  create: (input: NewEmployeeInput) => http.post<Employee>('/employees', input).then((r) => r.data),
+  update: (id: string, input: EmployeeInput) => http.put<Employee>(`/employees/${id}`, input).then((r) => r.data),
+  deactivate: (id: string) => http.post<Employee>(`/employees/${id}/deactivate`).then((r) => r.data),
+  reactivate: (id: string) => http.post<Employee>(`/employees/${id}/reactivate`).then((r) => r.data),
 }
 
 export const notificationsApi = {
