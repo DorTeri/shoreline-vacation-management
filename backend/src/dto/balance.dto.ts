@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { yearSchema } from "./validation";
 
-export const balanceQuerySchema = z.object({ year: z.coerce.number().int().min(2000).max(2100).optional() });
+export const balanceQuerySchema = z.object({ year: yearSchema.optional() });
 export type BalanceQuery = z.output<typeof balanceQuerySchema>;
 
 export interface BalanceDto {

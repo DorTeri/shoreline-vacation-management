@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
 	addDays,
 	calendarDays,
-	eachDay,
 	isIsoDate,
 	isWeekend,
-	rangesOverlap,
 	todayIn,
 	workingDays,
 	workingDaysByYear,
@@ -29,7 +27,6 @@ describe("dates", () => {
 	it("counts calendar days inclusively (one-day vacation = 1)", () => {
 		expect(calendarDays("2027-01-11", "2027-01-11")).toBe(1);
 		expect(calendarDays("2027-01-11", "2027-01-17")).toBe(7);
-		expect(eachDay("2027-01-30", "2027-02-02")).toEqual(["2027-01-30", "2027-01-31", "2027-02-01", "2027-02-02"]);
 	});
 
 	it("counts working days Monday to Friday", () => {
@@ -46,10 +43,28 @@ describe("dates", () => {
 		expect(byYear.get(2028)).toBe(5);
 	});
 
-	it("detects overlaps of inclusive ranges, including touching edges", () => {
-		expect(rangesOverlap("2027-01-01", "2027-01-05", "2027-01-05", "2027-01-10")).toBe(true);
-		expect(rangesOverlap("2027-01-01", "2027-01-05", "2027-01-06", "2027-01-10")).toBe(false);
-		expect(rangesOverlap("2027-01-01", "2027-01-31", "2027-01-10", "2027-01-11")).toBe(true);
+	it("counts working days like a day-by-day count, for every start weekday and length", () => {
+		const naive = (start: string, end: string) => {
+			let count = 0;
+			for (let d = start; d <= end; d = addDays(d, 1)) if (!isWeekend(d)) count++;
+			return count;
+		};
+		for (let offset = 0; offset < 7; offset++) {
+			const start = addDays("2027-01-04", offset); // Monday + offset
+			for (let length = 1; length <= 40; length++) {
+				const end = addDays(start, length - 1);
+				expect(workingDays(start, end), `${start}..${end}`).toBe(naive(start, end));
+			}
+		}
+		expect(workingDays("2027-01-12", "2027-01-11")).toBe(0); // empty range
+	});
+
+	it("handles very long ranges without walking every day", () => {
+		const startedAt = performance.now();
+		const byYear = workingDaysByYear("2000-01-01", "2099-12-31");
+		expect(byYear.size).toBe(100);
+		expect(byYear.get(2027)).toBe(261);
+		expect(performance.now() - startedAt).toBeLessThan(50);
 	});
 
 	it("computes today in the configured time zone, not UTC", () => {

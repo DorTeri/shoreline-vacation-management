@@ -5,6 +5,9 @@
 export type IsoDate = string;
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Technical input bound, not a business rule: keeps date maths and yearly balances in a sane range. */
+export const SUPPORTED_YEARS = { min: 2000, max: 2099 } as const;
 const DAY_MS = 86_400_000;
 
 function toUtcMs(date: IsoDate): number {
@@ -21,6 +24,10 @@ export function isIsoDate(value: string): boolean {
 	return ISO_DATE.test(value) && fromUtcMs(toUtcMs(value)) === value;
 }
 
+export function isSupportedYear(year: number): boolean {
+	return year >= SUPPORTED_YEARS.min && year <= SUPPORTED_YEARS.max;
+}
+
 export function addDays(date: IsoDate, days: number): IsoDate {
 	return fromUtcMs(toUtcMs(date) + days * DAY_MS);
 }
@@ -30,38 +37,52 @@ export function calendarDays(start: IsoDate, end: IsoDate): number {
 	return Math.round((toUtcMs(end) - toUtcMs(start)) / DAY_MS) + 1;
 }
 
-export function eachDay(start: IsoDate, end: IsoDate): IsoDate[] {
-	const days: IsoDate[] = [];
-	for (let ms = toUtcMs(start), last = toUtcMs(end); ms <= last; ms += DAY_MS) {
-		days.push(fromUtcMs(ms));
-	}
-	return days;
+/** 0 = Sunday … 6 = Saturday. */
+function dayOfWeek(date: IsoDate): number {
+	return new Date(toUtcMs(date)).getUTCDay();
 }
 
 export function isWeekend(date: IsoDate): boolean {
-	const day = new Date(toUtcMs(date)).getUTCDay();
+	const day = dayOfWeek(date);
 	return day === 0 || day === 6;
 }
 
-/** Monday to Friday days in the inclusive range (public holidays are not modelled). */
+/**
+ * Monday to Friday days in the inclusive range (public holidays are not modelled).
+ * Constant time: every full week has 5 working days, then at most 6 leftover days are checked.
+ */
 export function workingDays(start: IsoDate, end: IsoDate): number {
-	return eachDay(start, end).filter((d) => !isWeekend(d)).length;
+	const total = calendarDays(start, end);
+	if (total <= 0) return 0;
+	const fullWeeks = Math.floor(total / 7);
+	let count = fullWeeks * 5;
+	const firstDay = dayOfWeek(start);
+	for (let i = 0; i < total % 7; i++) {
+		const day = (firstDay + i) % 7;
+		if (day !== 0 && day !== 6) count++;
+	}
+	return count;
 }
 
-/** Working days per calendar year, for ranges that cross New Year (balance is yearly). */
+/** Working days per calendar year, for ranges that cross New Year (balance is yearly). One step per year. */
 export function workingDaysByYear(start: IsoDate, end: IsoDate): Map<number, number> {
 	const result = new Map<number, number>();
-	for (const day of eachDay(start, end)) {
-		if (isWeekend(day)) continue;
-		const year = Number(day.slice(0, 4));
-		result.set(year, (result.get(year) ?? 0) + 1);
+	const lastYear = Number(end.slice(0, 4));
+	for (let year = Number(start.slice(0, 4)); year <= lastYear; year++) {
+		const from = maxDate(start, `${year}-01-01`);
+		const to = minDate(end, `${year}-12-31`);
+		const days = workingDays(from, to);
+		if (days > 0) result.set(year, days);
 	}
 	return result;
 }
 
-/** Inclusive ranges overlap when each starts on or before the other ends. */
-export function rangesOverlap(aStart: IsoDate, aEnd: IsoDate, bStart: IsoDate, bEnd: IsoDate): boolean {
-	return aStart <= bEnd && bStart <= aEnd;
+function maxDate(a: IsoDate, b: IsoDate): IsoDate {
+	return a > b ? a : b;
+}
+
+function minDate(a: IsoDate, b: IsoDate): IsoDate {
+	return a < b ? a : b;
 }
 
 /** Today's calendar date in a given IANA time zone. */
