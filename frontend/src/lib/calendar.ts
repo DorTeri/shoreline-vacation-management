@@ -71,6 +71,28 @@ export function buildWeekGrid(anyDay: IsoDate, entries: CalendarEntry[], today: 
 export const BUSY_THRESHOLD = 3
 export const isBusy = (day: CalendarDay) => !day.isWeekend && day.entries.length >= BUSY_THRESHOLD
 
+/**
+ * Month view sizes (px) that decide how many name chips a day cell can show: the cell padding and border,
+ * the day-number row, the public-holiday line, and one chip with the gap above it.
+ */
+export const MONTH_CELL = { padding: 13, header: 28, holiday: 18, chip: 20, gap: 4 } as const
+
+/** How many chip rows fit in a month cell this tall (0 when only the day number fits). */
+export function chipCapacity(cellHeight: number, hasHoliday: boolean): number {
+  const free = cellHeight - MONTH_CELL.padding - MONTH_CELL.header - (hasHoliday ? MONTH_CELL.holiday : 0)
+  return Math.max(0, Math.floor((free + MONTH_CELL.gap) / (MONTH_CELL.chip + MONTH_CELL.gap)))
+}
+
+/**
+ * A busy day never grows its cell: with room for `capacity` rows it shows every name when they all fit,
+ * otherwise `capacity - 1` names and a "+N more" row that lists the rest.
+ */
+export function splitDayEntries<T>(entries: readonly T[], capacity: number): { shown: T[]; hidden: number } {
+  if (entries.length <= capacity) return { shown: [...entries], hidden: 0 }
+  const shown = entries.slice(0, Math.max(0, capacity - 1))
+  return { shown, hidden: entries.length - shown.length }
+}
+
 export interface TimelineBar {
   entry: CalendarEntry
   /** 1-based column of the first day shown, and how many days it covers within the month. */

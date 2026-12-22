@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { buildMonthGrid, buildTimeline, buildWeekGrid, entriesOn, isBusy, monthRange, weekRange } from '../calendar'
+import {
+  buildMonthGrid,
+  buildTimeline,
+  buildWeekGrid,
+  chipCapacity,
+  entriesOn,
+  isBusy,
+  monthRange,
+  splitDayEntries,
+  weekRange,
+} from '../calendar'
 import { RequestStatus, type CalendarEntry } from '@/types/api'
 
 const entry = (
@@ -82,5 +92,24 @@ describe('calendar grid', () => {
     expect(rows.map((r) => r.userName)).toEqual(['me', 'amy', 'zed']) // you first, January-only left out
     expect(rows[1]!.bars[0]).toMatchObject({ start: 26, span: 3, continuesBefore: false, continuesAfter: true })
     expect(rows[2]!.bars[0]).toMatchObject({ start: 1, span: 2, continuesBefore: true, continuesAfter: false })
+  })
+})
+
+describe('month cell overflow', () => {
+  it('fits more chips in taller cells, fewer on a public holiday', () => {
+    expect(chipCapacity(116, false)).toBe(3) // tablets: the fixed 7.25rem row
+    expect(chipCapacity(116, true)).toBe(2)
+    expect(chipCapacity(66, false)).toBe(1) // a short laptop window
+    expect(chipCapacity(40, false)).toBe(0) // only the day number fits
+    expect(chipCapacity(10, true)).toBe(0)
+  })
+
+  it('shows every name when they fit and a "+N more" row when they do not', () => {
+    const names = ['a', 'b', 'c', 'd', 'e']
+    expect(splitDayEntries(names, 5)).toEqual({ shown: names, hidden: 0 })
+    expect(splitDayEntries(names, 3)).toEqual({ shown: ['a', 'b'], hidden: 3 })
+    expect(splitDayEntries(names, 1)).toEqual({ shown: [], hidden: 5 })
+    expect(splitDayEntries(names, 0)).toEqual({ shown: [], hidden: 5 })
+    expect(splitDayEntries([], 0)).toEqual({ shown: [], hidden: 0 })
   })
 })

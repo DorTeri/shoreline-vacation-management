@@ -41,7 +41,10 @@ async function open(notification: AppNotification) {
         </span>
       </Button>
     </DropdownMenuTrigger>
-    <DropdownMenuContent align="end" class="w-84 p-1.5">
+    <DropdownMenuContent
+      align="end"
+      class="max-h-[min(32rem,var(--reka-dropdown-menu-content-available-height))] w-84 max-w-[calc(100vw-1rem)] p-1.5"
+    >
       <DropdownMenuLabel class="flex items-center justify-between py-2 text-sm"
         >Notifications<span v-if="store.unreadCount" class="text-xs font-normal text-muted-foreground"
           >{{ store.unreadCount }} unread</span

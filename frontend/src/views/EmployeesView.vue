@@ -123,12 +123,13 @@ async function reactivate(employee: Employee) {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <!-- Desktop: fills the content area (RouteMeta.fill); a long team scrolls inside the table. -->
+  <div class="flex flex-col gap-6 lg:min-h-0 lg:flex-1 lg:short:gap-4">
     <PageHeader title="Employees" description="Create requester accounts and set each one's yearly allowance.">
       <Button @click="openForm(null)"><UserPlus /> New employee</Button>
     </PageHeader>
 
-    <section class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" aria-label="Team numbers">
+    <section class="grid shrink-0 grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" aria-label="Team numbers">
       <StatCard
         label="Active employees"
         :value="employees ? activeCount : null"
@@ -149,8 +150,11 @@ async function reactivate(employee: Employee) {
       />
     </section>
 
-    <section class="overflow-hidden rounded-xl border bg-card" aria-label="Employees">
-      <div class="flex flex-wrap items-center gap-3 border-b p-3">
+    <section
+      class="flex flex-col overflow-hidden rounded-xl border bg-card lg:min-h-56 lg:flex-1"
+      aria-label="Employees"
+    >
+      <div class="flex shrink-0 flex-wrap items-center gap-3 border-b p-3">
         <div class="relative w-full sm:w-64">
           <Search class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input v-model="search" type="search" placeholder="Search name or email" class="pl-8" aria-label="Search" />
@@ -174,13 +178,13 @@ async function reactivate(employee: Employee) {
       <p v-else-if="visible.length === 0" class="py-10 text-center text-sm text-muted-foreground">
         No employees match this search.
       </p>
-      <div v-else :class="loading ? 'opacity-60' : ''">
+      <div v-else :class="['flex min-h-0 flex-1 flex-col', loading && 'opacity-60']">
         <!-- Phones: one card per employee. -->
         <ul class="divide-y md:hidden">
           <li v-for="e in visible" :key="e.id" class="flex items-start justify-between gap-3 p-4">
             <div class="min-w-0 space-y-1 text-sm">
-              <p class="font-medium" :class="!e.isActive && 'text-muted-foreground'">{{ e.fullName }}</p>
-              <p class="truncate text-muted-foreground">{{ e.email }}</p>
+              <p class="font-medium break-words" :class="!e.isActive && 'text-muted-foreground'">{{ e.fullName }}</p>
+              <p class="truncate text-muted-foreground" :title="e.email">{{ e.email }}</p>
               <p>
                 <span class="tabular-nums">{{ e.annualAllowance }}</span> days / year
                 <span
@@ -220,9 +224,9 @@ async function reactivate(employee: Employee) {
           </li>
         </ul>
 
-        <Table class="hidden md:table">
-          <TableHeader>
-            <TableRow class="bg-muted/40 hover:bg-muted/40">
+        <Table class="hidden md:table" container-class="min-h-0 flex-1 max-md:hidden lg:overflow-y-auto">
+          <TableHeader class="table-sticky-head">
+            <TableRow class="hover:bg-transparent">
               <TableHead class="pl-4">Employee</TableHead>
               <TableHead>Annual allowance</TableHead>
               <TableHead class="w-56">Used in {{ overview?.year ?? 'this year' }}</TableHead>
@@ -242,9 +246,14 @@ async function reactivate(employee: Employee) {
                     aria-hidden="true"
                     >{{ initials(e.fullName) }}</span
                   >
-                  <div class="min-w-0">
-                    <p class="font-medium" :class="!e.isActive && 'text-muted-foreground'">{{ e.fullName }}</p>
-                    <p class="text-xs text-muted-foreground">{{ e.email }}</p>
+                  <div class="max-w-64 min-w-0">
+                    <p
+                      class="font-medium break-words whitespace-normal"
+                      :class="!e.isActive && 'text-muted-foreground'"
+                    >
+                      {{ e.fullName }}
+                    </p>
+                    <p class="truncate text-xs text-muted-foreground" :title="e.email">{{ e.email }}</p>
                   </div>
                 </div>
               </TableCell>

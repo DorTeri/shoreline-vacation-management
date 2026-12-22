@@ -13,15 +13,19 @@ const emit = defineEmits<{ select: [CalendarEntry] }>()
 
 const timeline = computed(() => buildTimeline(props.date, props.entries))
 const holidayOn = computed(() => new Map((props.holidays ?? []).map((h) => [h.date, h.name])))
-const columns = computed(() => ({ gridTemplateColumns: `repeat(${timeline.value.days.length}, minmax(26px, 1fr))` }))
+const columns = computed(() => ({ gridTemplateColumns: `repeat(${timeline.value.days.length}, minmax(18px, 1fr))` }))
+// The month fits the content area of a 1024px-wide laptop without sideways scrolling; narrower screens scroll it
+// sideways inside the card, with the names pinned on the left.
+const minWidth = computed(() => ({ minWidth: `calc(var(--name-w) + ${timeline.value.days.length * 18}px)` }))
 </script>
 
 <template>
-  <div class="overflow-x-auto rounded-xl border bg-card">
-    <div class="min-w-[960px]">
-      <div class="flex border-b bg-muted/40">
+  <!-- Desktop: the card takes the height the page gives it and scrolls inside, under a header that stays put. -->
+  <div class="overflow-auto rounded-xl border bg-card [--name-w:7rem] sm:[--name-w:8.5rem]">
+    <div :style="minWidth">
+      <div class="sticky top-0 z-20 flex border-b bg-zinc-50">
         <div
-          class="sticky left-0 z-10 w-40 shrink-0 border-r bg-muted/95 px-4 py-2 text-xs font-medium text-muted-foreground"
+          class="sticky left-0 z-10 flex w-(--name-w) shrink-0 items-center border-r bg-zinc-50 px-3 py-2 text-xs font-medium text-muted-foreground sm:px-4"
         >
           Person
         </div>
@@ -52,8 +56,10 @@ const columns = computed(() => ({ gridTemplateColumns: `repeat(${timeline.value.
         Nobody is off this month.
       </p>
       <div v-for="row in timeline.rows" :key="row.userId" class="flex border-b last:border-b-0">
-        <div class="sticky left-0 z-10 flex w-40 shrink-0 items-center gap-2 border-r bg-card px-4 py-2">
-          <span class="truncate text-sm font-medium">{{ row.userName }}</span>
+        <div
+          class="sticky left-0 z-10 flex w-(--name-w) shrink-0 items-center gap-2 border-r bg-card px-3 py-2 sm:px-4"
+        >
+          <span class="truncate text-sm font-medium" :title="row.userName">{{ row.userName }}</span>
           <span v-if="row.isMine" class="rounded-full bg-teal-50 px-1.5 text-[10px] font-semibold text-teal-800"
             >You</span
           >
@@ -71,7 +77,7 @@ const columns = computed(() => ({ gridTemplateColumns: `repeat(${timeline.value.
             type="button"
             :class="
               cn(
-                'row-start-1 mx-0.5 flex h-8 min-w-0 items-center truncate rounded-md px-2 text-left text-xs font-semibold transition hover:brightness-95',
+                'row-start-1 mx-0.5 flex h-8 min-w-0 items-center truncate rounded-md px-1.5 text-left text-xs font-semibold transition hover:brightness-95',
                 STATUS_META[bar.entry.status].bar,
                 bar.continuesBefore && 'ml-0 rounded-l-none',
                 bar.continuesAfter && 'mr-0 rounded-r-none',

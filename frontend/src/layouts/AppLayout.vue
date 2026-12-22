@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { CalendarCheck, CalendarDays, ChartNoAxesColumn, ClipboardCheck, Users } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import BrandMark from '@/components/brand/BrandMark.vue'
 import AccountMenu from '@/components/layout/AccountMenu.vue'
 import NotificationBell from '@/components/notifications/NotificationBell.vue'
@@ -12,6 +13,9 @@ import { useSummaryStore } from '@/stores/summary'
 const auth = useAuthStore()
 const notifications = useNotificationsStore()
 const summary = useSummaryStore()
+const route = useRoute()
+// Pages that fill the content area exactly (see RouteMeta.fill); the others scroll within it.
+const fill = computed(() => route.meta.fill === true)
 
 const links = computed(() => [
   ...(auth.isRequester
@@ -48,14 +52,18 @@ watch(
 </script>
 
 <template>
-  <div class="min-h-screen bg-background lg:flex">
-    <!-- Desktop: a fixed sidebar. -->
-    <aside class="sticky top-0 hidden h-screen w-62 shrink-0 flex-col border-r bg-sidebar lg:flex">
+  <!--
+    Desktop and laptop: the shell is exactly one screen tall and the document never scrolls. The sidebar stays put,
+    and the content column scrolls on its own when a page is taller than the screen.
+    Phones and tablets: the document scrolls as usual, under a sticky top bar and above the bottom navigation.
+  -->
+  <div class="min-h-dvh bg-background lg:flex lg:h-dvh lg:min-h-0 lg:overflow-hidden">
+    <aside class="hidden w-62 shrink-0 flex-col border-r bg-sidebar lg:flex">
       <div class="flex h-16 items-center justify-between pr-3 pl-5">
         <RouterLink :to="{ name: auth.homeRoute }" aria-label="Shoreline, home"><BrandMark /></RouterLink>
         <NotificationBell />
       </div>
-      <nav aria-label="Main" class="flex-1 space-y-1 px-3 py-3">
+      <nav aria-label="Main" class="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-3">
         <RouterLink
           v-for="link in links"
           :key="link.name"
@@ -76,7 +84,7 @@ watch(
       <RouterLink
         v-if="auth.isRequester && summary.balance"
         :to="{ name: RouteName.MY_REQUESTS }"
-        class="mx-3 mb-3 block rounded-xl border bg-gradient-to-br from-teal-50 to-white p-4 transition-colors hover:border-teal-300"
+        class="mx-3 mb-3 block shrink-0 rounded-xl border bg-gradient-to-br from-teal-50 to-white p-4 transition-colors hover:border-teal-300 short:p-3"
       >
         <p class="text-xs font-medium text-muted-foreground">{{ summary.balance.year }} balance</p>
         <p class="mt-1 text-2xl font-bold tracking-tight tabular-nums">
@@ -87,10 +95,10 @@ watch(
           <div class="h-full rounded-full bg-teal-700" :style="{ width: `${balancePct}%` }" />
         </div>
       </RouterLink>
-      <div class="border-t p-3"><AccountMenu /></div>
+      <div class="shrink-0 border-t p-3"><AccountMenu /></div>
     </aside>
 
-    <div class="min-w-0 flex-1">
+    <div class="flex min-w-0 flex-1 flex-col lg:min-h-0">
       <!-- Phones and tablets: a slim top bar, navigation at the bottom. -->
       <header
         class="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur lg:hidden"
@@ -101,9 +109,18 @@ watch(
           <AccountMenu compact />
         </div>
       </header>
-      <main class="mx-auto max-w-7xl px-4 pt-6 pb-28 sm:px-6 lg:px-8 lg:pt-8 lg:pb-12">
-        <RouterView />
-      </main>
+      <div class="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:[scrollbar-gutter:stable]">
+        <main
+          :class="[
+            'mx-auto flex w-full max-w-[100rem] flex-col px-4 pt-6 pb-28 sm:px-6 lg:px-8 lg:py-7 lg:short:py-5',
+            // A filling page gets the column's exact height, but never less than a usable minimum: on an
+            // unusually short window the column scrolls instead of squeezing the page.
+            fill && 'lg:h-full lg:min-h-[36rem]',
+          ]"
+        >
+          <RouterView />
+        </main>
+      </div>
     </div>
 
     <nav

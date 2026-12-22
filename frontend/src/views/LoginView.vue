@@ -88,20 +88,22 @@ async function submit() {
 </script>
 
 <template>
-  <div class="relative min-h-screen overflow-x-hidden">
+  <!-- overflow-x-clip, not hidden: the shake never adds a sideways scrollbar, and the page does not become its own
+       scroll container (phones still scroll the document, for example above the on-screen keyboard). -->
+  <div class="relative min-h-dvh overflow-x-clip">
     <ShorelineScene :tide="tide" />
 
     <div
-      class="relative z-10 mx-auto flex min-h-screen max-w-7xl flex-col gap-8 px-5 py-8 sm:px-8 lg:grid lg:grid-cols-[1fr_420px] lg:items-center lg:gap-16 lg:px-12 lg:py-12"
+      class="relative z-10 mx-auto flex min-h-dvh max-w-7xl flex-col gap-6 px-5 py-6 sm:gap-8 sm:px-8 sm:py-8 lg:grid lg:grid-cols-[1fr_420px] lg:items-center lg:gap-16 lg:px-12 lg:py-10 lg:short:py-6"
     >
       <div class="text-white lg:self-stretch lg:pt-4">
         <BrandMark inverted class="intro intro-1 [&>span:last-child]:text-2xl" />
-        <div class="intro intro-2 mt-10 max-w-xl lg:mt-24">
+        <div class="intro intro-2 mt-6 max-w-xl sm:mt-10 lg:mt-24 lg:short:mt-14">
           <p class="mb-3 text-xs font-semibold tracking-[0.14em] text-amber-200 uppercase">Vacation management</p>
           <h1 class="text-4xl leading-[1.04] font-extrabold tracking-tight sm:text-5xl lg:text-6xl">
             Time off,<br />planned together.
           </h1>
-          <p class="mt-4 max-w-md text-base leading-relaxed text-violet-100 sm:text-lg">
+          <p class="mt-4 max-w-md text-base leading-relaxed text-violet-100 max-sm:short:hidden sm:text-lg">
             Ask for days off, see who is already away, and get a yes before the tide turns.
           </p>
         </div>
@@ -109,7 +111,7 @@ async function submit() {
 
       <div
         :class="[
-          'intro intro-3 w-full rounded-3xl border border-white/70 bg-white/92 p-6 shadow-[0_30px_80px_rgb(12_10_62/0.35)] backdrop-blur-xl sm:p-8',
+          'intro intro-3 w-full rounded-3xl border border-white/70 bg-white/92 p-5 shadow-[0_30px_80px_rgb(12_10_62/0.35)] backdrop-blur-xl sm:p-8 lg:short:p-7',
           shaking && 'animate-shake',
         ]"
         @animationend="shaking = false"
@@ -117,17 +119,30 @@ async function submit() {
         <h2 class="text-2xl font-bold tracking-tight">Welcome back</h2>
         <p class="mt-1 text-sm text-muted-foreground">Sign in to plan your next escape.</p>
 
-        <form class="mt-6 grid gap-4" novalidate @submit.prevent="submit">
-          <!-- A tinted, borderless note above the fields, so it reads as a message and not as a third input. -->
-          <div
-            v-if="error"
-            id="login-error"
-            role="alert"
-            class="flex items-start gap-2 rounded-lg bg-rose-50 px-3 py-2.5 text-sm text-rose-700"
+        <!--
+          The message has its own slot, kept whether or not there is a message: a failed sign-in must not make the
+          card taller (that pushed the page into scrolling on laptop screens). A longer message (no network) may take
+          a second line on a phone.
+        -->
+        <div class="mt-4 min-h-10" data-testid="login-error-slot">
+          <Transition
+            enter-active-class="transition duration-200 ease-out motion-reduce:transition-none"
+            enter-from-class="opacity-0 -translate-y-1"
           >
-            <CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <span>{{ error }}</span>
-          </div>
+            <!-- A tinted, borderless note above the fields, so it reads as a message and not as a third input. -->
+            <div
+              v-if="error"
+              id="login-error"
+              role="alert"
+              class="flex items-start gap-2 rounded-lg bg-rose-50 px-3 py-2.5 text-sm leading-5 text-rose-700"
+            >
+              <CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <span>{{ error }}</span>
+            </div>
+          </Transition>
+        </div>
+
+        <form class="mt-3 grid gap-4" novalidate @submit.prevent="submit">
           <div class="grid gap-1.5">
             <Label for="email">Email</Label>
             <Input
@@ -173,7 +188,7 @@ async function submit() {
         </form>
 
         <template v-if="demoAccounts.length">
-          <div class="mt-6 flex items-center gap-3 text-xs text-muted-foreground">
+          <div class="mt-5 flex items-center gap-3 text-xs text-muted-foreground">
             <span class="h-px flex-1 bg-border" />Demo accounts · development only<span class="h-px flex-1 bg-border" />
           </div>
           <div class="mt-3 flex flex-wrap gap-1.5">
@@ -224,7 +239,7 @@ async function submit() {
 @keyframes intro {
   from {
     opacity: 0;
-    transform: translateY(28px);
+    transform: translateY(20px);
   }
   to {
     opacity: 1;

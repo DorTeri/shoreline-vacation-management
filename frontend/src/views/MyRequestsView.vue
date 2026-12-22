@@ -172,20 +172,25 @@ async function confirmCancel() {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <!--
+    Desktop: fills the content area (RouteMeta.fill): the summary keeps its size and the request list scrolls under
+    its header. Phones: extra room at the bottom so the floating "New request" button never covers the last request.
+  -->
+  <div class="flex flex-col gap-6 pb-20 sm:pb-0 lg:min-h-0 lg:flex-1 lg:short:gap-4">
     <PageHeader title="My requests" description="Plan time off and follow where each request stands.">
       <Button class="hidden sm:inline-flex" @click="openCreate"><Plus /> New request</Button>
     </PageHeader>
 
-    <div class="grid gap-4 md:grid-cols-3">
+    <div class="grid shrink-0 gap-4 md:grid-cols-3">
       <BalanceCard
         v-model:year="balanceYear"
+        class="lg:short:p-4"
         :balance="balance"
         :years="balanceYears"
         :error="balanceError?.message"
         @retry="loadBalance"
       />
-      <section class="flex flex-col rounded-xl border bg-card p-5" aria-labelledby="next-off">
+      <section class="flex flex-col rounded-xl border bg-card p-5 lg:short:p-4" aria-labelledby="next-off">
         <h2 id="next-off" class="text-sm font-semibold">Next time off</h2>
         <Skeleton v-if="requests === null" class="mt-4 h-20 w-full" />
         <div v-else-if="upcoming" class="mt-4 flex flex-1 flex-col justify-between gap-3">
@@ -213,7 +218,7 @@ async function confirmCancel() {
           <Button size="sm" variant="outline" @click="openCreate">Plan some time off</Button>
         </div>
       </section>
-      <section class="hidden flex-col rounded-xl border bg-card p-5 sm:flex" aria-labelledby="per-month">
+      <section class="hidden flex-col rounded-xl border bg-card p-5 sm:flex lg:short:p-4" aria-labelledby="per-month">
         <h2 id="per-month" class="text-sm font-semibold">Days per month · {{ balanceYear }}</h2>
         <Skeleton v-if="!balance" class="mt-4 h-24 w-full" />
         <div v-else class="mt-4 flex flex-1 flex-col justify-end">
@@ -247,8 +252,11 @@ async function confirmCancel() {
       </section>
     </div>
 
-    <section class="overflow-hidden rounded-xl border bg-card" aria-label="Your requests">
-      <div class="overflow-x-auto border-b p-3 [scrollbar-width:none]">
+    <section
+      class="flex flex-col overflow-hidden rounded-xl border bg-card lg:min-h-56 lg:flex-1"
+      aria-label="Your requests"
+    >
+      <div class="scrollbar-none shrink-0 overflow-x-auto border-b p-3">
         <Tabs v-model="tab">
           <TabsList>
             <TabsTrigger :value="ALL">All ({{ counts.ALL }})</TabsTrigger>
@@ -294,9 +302,9 @@ async function confirmCancel() {
           </li>
         </ul>
 
-        <Table class="hidden md:table">
-          <TableHeader>
-            <TableRow class="bg-muted/40 hover:bg-muted/40">
+        <Table class="hidden md:table" container-class="min-h-0 flex-1 max-md:hidden lg:overflow-y-auto">
+          <TableHeader class="table-sticky-head">
+            <TableRow class="hover:bg-transparent">
               <SortableHead class="pl-4" field="startDate" label="Dates" :current="sort" @sort="sortBy" />
               <TableHead>Working days</TableHead>
               <TableHead>Reason</TableHead>

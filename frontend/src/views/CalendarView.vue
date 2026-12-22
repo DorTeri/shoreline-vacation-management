@@ -101,7 +101,8 @@ function showWeek(d: IsoDate) {
 </script>
 
 <template>
-  <div class="space-y-5">
+  <!-- Desktop: the calendar fills the content area (RouteMeta.fill); the grid takes whatever height is left. -->
+  <div class="flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:short:gap-3">
     <PageHeader title="Team calendar" description="Who is off, and when.">
       <Tabs v-model="view">
         <TabsList>
@@ -157,14 +158,29 @@ function showWeek(d: IsoDate) {
 
     <MonthView
       v-if="view === 'month'"
+      class="lg:min-h-0 lg:flex-1"
       :date="date"
       :entries="entries"
       :holidays="holidays"
       @select="select"
       @show-week="showWeek"
     />
-    <WeekView v-else-if="view === 'week'" :date="date" :entries="entries" :holidays="holidays" @select="select" />
-    <TimelineView v-else :date="date" :entries="entries" :holidays="holidays" @select="select" />
+    <WeekView
+      v-else-if="view === 'week'"
+      class="lg:min-h-0 lg:flex-1"
+      :date="date"
+      :entries="entries"
+      :holidays="holidays"
+      @select="select"
+    />
+    <TimelineView
+      v-else
+      class="lg:max-h-full lg:min-h-0 lg:flex-initial"
+      :date="date"
+      :entries="entries"
+      :holidays="holidays"
+      @select="select"
+    />
 
     <CalendarEntryDialog v-model:open="dialogOpen" :entry="selected" @reviewed="reload" />
   </div>

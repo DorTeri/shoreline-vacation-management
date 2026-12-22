@@ -123,8 +123,9 @@ const users = ref<User[]>([])
 const exporting = ref(false)
 const { isOpen: detailOpen, id: detailId, show: openDetail } = useDeepLinkDialog()
 const summary = useSummaryStore()
-// Wide screens show the request beside the table; smaller ones open it in a dialog.
-const wide = useMediaQuery('(min-width: 1280px)')
+// Wide screens show the request beside the table; smaller ones open it in a dialog. Below 1440px the panel would
+// leave the table too little room (the columns squeezed and the actions cut off on a 1280px laptop).
+const wide = useMediaQuery('(min-width: 1440px)')
 const dialogOpen = computed({
   get: () => detailOpen.value && !wide.value,
   set: (value: boolean) => (detailOpen.value = value),
@@ -156,17 +157,21 @@ async function exportCsv() {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <!-- Desktop: fills the content area (RouteMeta.fill); the rows scroll under a header that stays put. -->
+  <div class="flex flex-col gap-6 lg:min-h-0 lg:flex-1 lg:short:gap-4">
     <PageHeader title="Review requests" description="Approve or reject the team's vacation requests.">
       <Button variant="outline" :disabled="exporting" @click="exportCsv"
         ><Download /> {{ exporting ? 'Exporting…' : 'Export CSV' }}</Button
       >
     </PageHeader>
 
-    <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
-      <section class="overflow-hidden rounded-xl border bg-card" aria-label="Requests">
-        <div class="flex flex-wrap items-center gap-2 border-b p-3">
-          <div class="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
+    <div
+      class="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-rows-[minmax(0,1fr)] min-[1440px]:grid-cols-[minmax(0,1fr)_360px]"
+    >
+      <!-- A size container: the optional columns appear when the table itself has room, split panel or not. -->
+      <section class="@container flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card" aria-label="Requests">
+        <div class="flex shrink-0 flex-wrap items-center gap-2 border-b p-3">
+          <div class="-mx-1 scrollbar-none max-w-full overflow-x-auto px-1">
             <Tabs v-model="status">
               <TabsList>
                 <TabsTrigger :value="ALL">All</TabsTrigger>
@@ -202,12 +207,12 @@ async function exportCsv() {
         <p v-else-if="result.items.length === 0" class="py-12 text-center text-sm text-muted-foreground">
           No requests match these filters.
         </p>
-        <div v-else :class="loading ? 'opacity-60 transition-opacity' : ''">
+        <div v-else :class="['flex min-h-0 flex-1 flex-col', loading && 'opacity-60 transition-opacity']">
           <!-- Phones: one card per request; Review opens the dialog with Approve / Reject. -->
           <ul class="divide-y md:hidden">
             <li v-for="r in result.items" :key="r.id" class="flex items-start justify-between gap-3 p-4">
               <div class="min-w-0 space-y-1 text-sm">
-                <p class="font-semibold">{{ r.user?.fullName }}</p>
+                <p class="font-semibold break-words">{{ r.user?.fullName }}</p>
                 <p>
                   {{ formatRange(r.startDate, r.endDate) }}
                   <span class="text-muted-foreground">· {{ pluralDays(r.workingDays) }}</span>
@@ -225,13 +230,16 @@ async function exportCsv() {
             </li>
           </ul>
 
-          <Table class="hidden md:table">
-            <TableHeader>
-              <TableRow class="bg-muted/40 hover:bg-muted/40">
+          <Table
+            class="hidden min-w-[40rem] md:table"
+            container-class="min-h-0 flex-1 max-md:hidden lg:overflow-y-auto"
+          >
+            <TableHeader class="table-sticky-head">
+              <TableRow class="hover:bg-transparent">
                 <SortableHead class="pl-4" field="employee" label="Employee" :current="sort" @sort="sortBy" />
                 <SortableHead field="startDate" label="Dates" :current="sort" @sort="sortBy" />
                 <TableHead>Days</TableHead>
-                <TableHead class="xl:hidden 2xl:table-cell">Reason</TableHead>
+                <TableHead class="hidden @[60rem]:table-cell">Reason</TableHead>
                 <SortableHead field="status" label="Status" :current="sort" @sort="sortBy" />
                 <SortableHead field="createdAt" label="Submitted" :current="sort" @sort="sortBy" />
                 <TableHead class="pr-4 text-right"><span class="sr-only">Actions</span></TableHead>
@@ -251,21 +259,23 @@ async function exportCsv() {
                 <TableCell class="pl-4">
                   <div class="flex items-center gap-3">
                     <span
-                      class="flex size-8 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-[11px] font-semibold text-zinc-700 xl:hidden 2xl:flex"
+                      class="hidden size-8 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-[11px] font-semibold text-zinc-700 @[50rem]:flex"
                       aria-hidden="true"
                       >{{ initials(r.user?.fullName) }}</span
                     >
-                    <div class="min-w-0">
-                      <p class="truncate font-semibold">{{ r.user?.fullName }}</p>
-                      <p class="truncate text-xs text-muted-foreground">{{ r.user?.email }}</p>
+                    <div class="max-w-60 min-w-0">
+                      <p class="truncate font-semibold" :title="r.user?.fullName">{{ r.user?.fullName }}</p>
+                      <p class="truncate text-xs text-muted-foreground" :title="r.user?.email">{{ r.user?.email }}</p>
                     </div>
                   </div>
                 </TableCell>
                 <TableCell class="whitespace-nowrap">{{ formatRange(r.startDate, r.endDate) }}</TableCell>
                 <TableCell class="tabular-nums">{{ r.workingDays ?? '–' }}</TableCell>
-                <TableCell class="max-w-44 truncate text-muted-foreground xl:hidden 2xl:table-cell">{{
-                  r.reason ?? '—'
-                }}</TableCell>
+                <TableCell
+                  class="hidden max-w-56 truncate text-muted-foreground @[60rem]:table-cell"
+                  :title="r.reason ?? undefined"
+                  >{{ r.reason ?? '—' }}</TableCell
+                >
                 <TableCell><StatusBadge :status="r.status" /></TableCell>
                 <TableCell class="whitespace-nowrap text-muted-foreground">{{
                   formatTimestampDate(r.createdAt)
@@ -284,7 +294,10 @@ async function exportCsv() {
           </Table>
         </div>
 
-        <div v-if="result && result.totalPages > 1" class="flex items-center justify-end gap-2 border-t p-3 text-sm">
+        <div
+          v-if="result && result.totalPages > 1"
+          class="flex shrink-0 items-center justify-end gap-2 border-t p-3 text-sm"
+        >
           <span class="text-muted-foreground">Page {{ result.page }} of {{ result.totalPages }}</span>
           <Button
             size="icon-sm"
@@ -307,7 +320,7 @@ async function exportCsv() {
 
       <aside
         v-if="wide"
-        class="sticky top-8 max-h-[calc(100dvh-4rem)] overflow-y-auto rounded-xl border bg-card p-5"
+        class="min-h-0 overflow-y-auto overscroll-contain rounded-xl border bg-card p-5"
         aria-label="Request details"
       >
         <RequestDetail

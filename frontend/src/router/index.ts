@@ -10,6 +10,11 @@ declare module 'vue-router' {
     /** Restrict to these roles; omitted = any signed-in user. */
     roles?: Role[]
     title?: string
+    /**
+     * Desktop and laptop: the page fills the content area exactly and scrolls inside its own regions
+     * (a table, the calendar grid) instead of growing past the screen.
+     */
+    fill?: boolean
   }
 }
 
@@ -29,7 +34,7 @@ export const routes: RouteRecordRaw[] = [
         path: 'my-requests',
         name: RouteName.MY_REQUESTS,
         component: () => import('@/views/MyRequestsView.vue'),
-        meta: { roles: [Role.REQUESTER], title: 'My requests' },
+        meta: { roles: [Role.REQUESTER], title: 'My requests', fill: true },
       },
       {
         path: 'overview',
@@ -41,19 +46,19 @@ export const routes: RouteRecordRaw[] = [
         path: 'review',
         name: RouteName.REVIEW,
         component: () => import('@/views/ReviewView.vue'),
-        meta: { roles: [Role.VALIDATOR], title: 'Review requests' },
+        meta: { roles: [Role.VALIDATOR], title: 'Review requests', fill: true },
       },
       {
         path: 'employees',
         name: RouteName.EMPLOYEES,
         component: () => import('@/views/EmployeesView.vue'),
-        meta: { roles: [Role.VALIDATOR], title: 'Employees' },
+        meta: { roles: [Role.VALIDATOR], title: 'Employees', fill: true },
       },
       {
         path: 'calendar',
         name: RouteName.CALENDAR,
         component: () => import('@/views/CalendarView.vue'),
-        meta: { title: 'Team calendar' },
+        meta: { title: 'Team calendar', fill: true },
       },
       {
         path: ':pathMatch(.*)*',

@@ -98,7 +98,12 @@ function openEntry(entry: CalendarEntry) {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <!--
+    A dashboard, so it may be taller than the screen: it scrolls inside the content area, never the whole window.
+    The grid follows the room it actually has (a size container), not the window: 1024px laptops lose 250px to
+    the sidebar.
+  -->
+  <div class="@container space-y-6 lg:short:space-y-5">
     <PageHeader :eyebrow="formatLongDate(todayDate)" :title="`${greeting}, ${firstName(auth.user?.fullName)}`">
       <Button as-child>
         <RouterLink :to="{ name: RouteName.REVIEW }">Open review queue <ArrowRight /></RouterLink>
@@ -107,7 +112,7 @@ function openEntry(entry: CalendarEntry) {
 
     <ErrorAlert v-if="overview.error.value" :message="overview.error.value.message" @retry="overview.reload" />
 
-    <section class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" aria-label="Headline numbers">
+    <section class="grid grid-cols-2 gap-3 sm:gap-4 @[42rem]:grid-cols-4" aria-label="Headline numbers">
       <StatCard
         label="Pending review"
         :value="stats ? stats.pendingCount : null"
@@ -153,8 +158,15 @@ function openEntry(entry: CalendarEntry) {
       />
     </section>
 
-    <div class="grid gap-4 xl:grid-cols-5">
-      <section class="rounded-xl border bg-card p-5 xl:col-span-3" aria-labelledby="per-month">
+    <!--
+      Narrow: one column. Medium (a 1024px laptop): the two charts full width, the two lists side by side.
+      Wide: each chart with a list beside it.
+    -->
+    <div class="grid grid-cols-1 gap-4 @[42rem]:grid-cols-2 @[58rem]:grid-cols-5">
+      <section
+        class="min-w-0 rounded-xl border bg-card p-5 @[42rem]:col-span-2 @[58rem]:col-span-3"
+        aria-labelledby="per-month"
+      >
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 id="per-month" class="text-base font-semibold">Vacation days per month</h2>
@@ -187,11 +199,11 @@ function openEntry(entry: CalendarEntry) {
           </div>
         </div>
 
-        <div v-if="!stats" class="mt-6 flex h-40 items-end gap-2 sm:h-56">
+        <div v-if="!stats" class="mt-6 flex h-40 items-end gap-2 sm:h-56 lg:short:h-44">
           <Skeleton v-for="i in 12" :key="i" class="flex-1" :style="{ height: `${20 + ((i * 37) % 70)}%` }" />
         </div>
         <div v-else class="mt-6">
-          <div class="flex h-40 items-end gap-1.5 border-b sm:h-56 sm:gap-2.5">
+          <div class="flex h-40 items-end gap-1.5 border-b sm:h-56 sm:gap-2.5 lg:short:h-44">
             <div
               v-for="m in stats.months"
               :key="m.month"
@@ -228,18 +240,23 @@ function openEntry(entry: CalendarEntry) {
               v-for="m in stats.months"
               :key="m.month"
               :class="['flex-1 text-center', isThisMonth(m.month) && 'font-semibold text-teal-700']"
-              >{{ MONTHS[m.month - 1] }}</span
+              ><span class="sm:hidden">{{ MONTHS[m.month - 1]![0] }}</span
+              ><span class="max-sm:hidden">{{ MONTHS[m.month - 1] }}</span></span
             >
           </div>
         </div>
       </section>
 
-      <section class="rounded-xl border bg-card p-5 xl:col-span-2" aria-labelledby="allowance">
+      <!-- A long team scrolls inside the card instead of stretching the dashboard. -->
+      <section
+        class="flex min-w-0 flex-col rounded-xl border bg-card p-5 @[58rem]:col-span-2"
+        aria-labelledby="allowance"
+      >
         <h2 id="allowance" class="text-base font-semibold">Allowance used</h2>
         <p class="text-sm text-muted-foreground">Per person in {{ year }} · approved, pending, left</p>
         <div v-if="!stats" class="mt-5 space-y-5"><Skeleton v-for="i in 5" :key="i" class="h-8 w-full" /></div>
         <p v-else-if="!stats.people.length" class="mt-6 text-sm text-muted-foreground">No active employees yet.</p>
-        <ul v-else class="mt-5 space-y-4">
+        <ul v-else class="-mr-2 mt-5 max-h-[26rem] space-y-4 overflow-y-auto pr-2" data-testid="allowance-list">
           <li v-for="p in stats.people" :key="p.userId" class="space-y-1.5">
             <div class="flex justify-between gap-3 text-sm">
               <span class="truncate font-medium">{{ p.fullName }}</span>
@@ -251,10 +268,11 @@ function openEntry(entry: CalendarEntry) {
           </li>
         </ul>
       </section>
-    </div>
 
-    <div class="grid gap-4 xl:grid-cols-5">
-      <section class="min-w-0 rounded-xl border bg-card p-5 xl:col-span-3" aria-labelledby="whos-off">
+      <section
+        class="min-w-0 rounded-xl border bg-card p-5 @[42rem]:order-4 @[42rem]:col-span-2 @[58rem]:order-none @[58rem]:col-span-3"
+        aria-labelledby="whos-off"
+      >
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h2 id="whos-off" class="text-base font-semibold">Who's off · next two weeks</h2>
@@ -324,7 +342,7 @@ function openEntry(entry: CalendarEntry) {
         </div>
       </section>
 
-      <section class="rounded-xl border bg-card p-5 xl:col-span-2" aria-labelledby="waiting">
+      <section class="min-w-0 rounded-xl border bg-card p-5 @[58rem]:col-span-2" aria-labelledby="waiting">
         <div class="flex items-center justify-between">
           <h2 id="waiting" class="text-base font-semibold">Waiting for you</h2>
           <RouterLink
