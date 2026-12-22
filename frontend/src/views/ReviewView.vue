@@ -6,6 +6,7 @@ import { toast } from 'vue-sonner'
 import { requestsApi, usersApi } from '@/api'
 import { toApiError } from '@/api/http'
 import ErrorAlert from '@/components/ErrorAlert.vue'
+import SortableHead from '@/components/SortableHead.vue'
 import RequestDetailDialog from '@/components/requests/RequestDetailDialog.vue'
 import StatusBadge from '@/components/requests/StatusBadge.vue'
 import { Button } from '@/components/ui/button'
@@ -17,8 +18,18 @@ import { useAsyncData } from '@/composables/useAsyncData'
 import { useDeepLinkDialog } from '@/composables/useDeepLinkDialog'
 import { formatRange, formatTimestampDate, today } from '@/lib/dates'
 import { isUuid, queryPage, queryString } from '@/lib/query'
+import { plural } from '@/lib/plural'
+import { DEFAULT_SORT, isSortField, nextSort } from '@/lib/sorting'
 import { ALL, isRequestStatus, STATUS_META, STATUSES, type StatusFilter } from '@/lib/status'
-import { RequestStatus, Role, type RequestFilters, type User } from '@/types/api'
+import { useNotificationsStore } from '@/stores/notifications'
+import {
+  RequestStatus,
+  Role,
+  type RequestFilters,
+  type RequestSort,
+  type RequestSortField,
+  type User,
+} from '@/types/api'
 
 const PAGE_SIZE = 10
 
@@ -42,6 +53,36 @@ const userId = computed<string>({
   set: (v) => updateQuery({ userId: v === ALL ? undefined : v, page: undefined }),
 })
 const page = computed(() => queryPage(route.query.page))
+// Sorting lives in the URL too (?sort=employee&order=asc). The default is left out of the URL.
+const sort = computed<RequestSort>(() => {
+  const field = queryString(route.query.sort)
+  const order = queryString(route.query.order)
+  return isSortField(field) && (order === 'asc' || order === 'desc') ? { sort: field, order } : DEFAULT_SORT
+})
+function sortBy(field: RequestSortField) {
+  const next = nextSort(sort.value, field)
+  const isDefault = next.sort === DEFAULT_SORT.sort && next.order === DEFAULT_SORT.order
+  updateQuery({ sort: isDefault ? undefined : next.sort, order: isDefault ? undefined : next.order, page: undefined })
+}
+/** Phones have no column headers: one select with every column and direction. */
+const SORT_OPTIONS: { value: string; label: string }[] = [
+  { value: 'createdAt:desc', label: 'Newest submitted' },
+  { value: 'createdAt:asc', label: 'Oldest submitted' },
+  { value: 'startDate:asc', label: 'Dates, soonest first' },
+  { value: 'startDate:desc', label: 'Dates, latest first' },
+  { value: 'employee:asc', label: 'Employee, A to Z' },
+  { value: 'employee:desc', label: 'Employee, Z to A' },
+  { value: 'status:asc', label: 'Status, pending first' },
+  { value: 'status:desc', label: 'Status, cancelled first' },
+]
+const sortOption = computed<string>({
+  get: () => `${sort.value.sort}:${sort.value.order}`,
+  set: (v) => {
+    const [field, order] = v.split(':')
+    const isDefault = field === DEFAULT_SORT.sort && order === DEFAULT_SORT.order
+    updateQuery({ sort: isDefault ? undefined : field, order: isDefault ? undefined : order, page: undefined })
+  },
+})
 
 /** Filter and page changes are pushed, so the back button returns to the previous filter. */
 function updateQuery(patch: Record<string, string | undefined>, options: { replace?: boolean } = {}) {
@@ -59,9 +100,12 @@ const {
   loading,
   error,
   reload,
-} = useAsyncData(() => requestsApi.list({ ...filters.value, page: page.value, pageSize: PAGE_SIZE }))
+} = useAsyncData(() => requestsApi.list({ ...filters.value, ...sort.value, page: page.value, pageSize: PAGE_SIZE }))
 // Sources are plain values, so other query changes (such as ?open=) do not reload the list.
-watch([status, userId, page], reload, { immediate: true })
+watch([status, userId, page, () => sort.value.sort, () => sort.value.order], reload, { immediate: true })
+// A new request (or another validator's decision) arrives as a notification: show it without a manual refresh.
+const notifications = useNotificationsStore()
+watch(() => notifications.arrivals, reload)
 
 // The page can disappear under the user, e.g. after approving the last pending request of the last page.
 watch(result, (r) => {
@@ -126,7 +170,13 @@ async function exportCsv() {
             <SelectItem v-for="u in users" :key="u.id" :value="u.id">{{ u.fullName }}</SelectItem>
           </SelectContent>
         </Select>
-        <span v-if="result" class="ml-auto text-sm text-muted-foreground">{{ result.total }} request(s)</span>
+        <Select v-model="sortOption">
+          <SelectTrigger class="w-full md:hidden" aria-label="Sort by"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem v-for="o in SORT_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</SelectItem>
+          </SelectContent>
+        </Select>
+        <span v-if="result" class="ml-auto text-sm text-muted-foreground">{{ plural(result.total, 'request') }}</span>
       </div>
 
       <div v-if="error" class="p-4"><ErrorAlert :message="error.message" @retry="reload" /></div>
@@ -142,7 +192,7 @@ async function exportCsv() {
               <p class="font-medium">{{ r.user?.fullName }}</p>
               <p>
                 {{ formatRange(r.startDate, r.endDate) }}
-                <span class="text-muted-foreground">· {{ r.workingDays }} working day(s)</span>
+                <span class="text-muted-foreground">· {{ plural(r.workingDays, 'working day') }}</span>
               </p>
               <p v-if="r.reason" class="truncate text-muted-foreground">{{ r.reason }}</p>
               <StatusBadge :status="r.status" />
@@ -160,12 +210,12 @@ async function exportCsv() {
         <Table class="hidden md:table">
           <TableHeader>
             <TableRow>
-              <TableHead class="pl-4">Employee</TableHead>
-              <TableHead>Dates</TableHead>
+              <SortableHead class="pl-4" field="employee" label="Employee" :current="sort" @sort="sortBy" />
+              <SortableHead field="startDate" label="Dates" :current="sort" @sort="sortBy" />
               <TableHead>Working days</TableHead>
               <TableHead>Reason</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Submitted</TableHead>
+              <SortableHead field="status" label="Status" :current="sort" @sort="sortBy" />
+              <SortableHead field="createdAt" label="Submitted" :current="sort" @sort="sortBy" />
               <TableHead class="pr-4 text-right" />
             </TableRow>
           </TableHeader>

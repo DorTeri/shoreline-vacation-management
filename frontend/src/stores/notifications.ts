@@ -9,11 +9,20 @@ const POLL_MS = 30_000
 export const useNotificationsStore = defineStore('notifications', () => {
   const items = ref<AppNotification[]>([])
   const unreadCount = ref(0)
+  /**
+   * Goes up each time a poll brings a notification that was not there before. Pages that list requests watch it
+   * and reload, so a new request (or a decision) shows up without a manual refresh.
+   */
+  const arrivals = ref(0)
+  let seen: Set<string> | null = null
   let timer: ReturnType<typeof setInterval> | undefined
 
   async function refresh() {
     try {
       const data = await notificationsApi.list()
+      // The first load only records what exists: those requests are already on the page.
+      if (seen && data.items.some((n) => !seen!.has(n.id))) arrivals.value++
+      seen = new Set(data.items.map((n) => n.id))
       items.value = data.items
       unreadCount.value = data.unreadCount
     } catch {
@@ -30,6 +39,7 @@ export const useNotificationsStore = defineStore('notifications', () => {
   function stop() {
     clearInterval(timer)
     timer = undefined
+    seen = null
     items.value = []
     unreadCount.value = 0
   }
@@ -58,5 +68,5 @@ export const useNotificationsStore = defineStore('notifications', () => {
     }
   }
 
-  return { items, unreadCount, start, stop, refresh, markRead, markAllRead }
+  return { items, unreadCount, arrivals, start, stop, refresh, markRead, markAllRead }
 })

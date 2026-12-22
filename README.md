@@ -3,7 +3,7 @@
 A web app to request and validate vacations, with two roles:
 
 - **Requester**: submits vacation requests, edits or cancels them while they are pending, and follows their status.
-- **Validator**: reviews every request (filter by status and employee, paginated) and approves or rejects it. A rejection needs a comment. Validators also manage requester accounts and their yearly allowance.
+- **Validator**: reviews every request (filter by status and employee, sort by employee, dates, status or submission date, paginated) and approves or rejects it. A rejection needs a comment. Validators also manage requester accounts and their yearly allowance.
 
 Both roles share a **team calendar** (month and week views). Validators can approve or reject pending requests straight from it.
 
@@ -120,11 +120,11 @@ GitHub Actions (`.github/workflows/ci.yml`) runs type-check, lint, format check,
 
 ```bash
 cd backend
-npm test            # 141 tests: 44 unit + 97 integration (needs PostgreSQL, nothing to set up by hand)
+npm test            # 147 tests: 44 unit + 103 integration (needs PostgreSQL, nothing to set up by hand)
 npm run test:unit   # unit tests only, no database
 
 cd frontend
-npm test            # 49 tests
+npm test            # 55 tests
 ```
 
 **Backend.** The integration tests use their own database, **`vacation_management_test`**, which is created and migrated before the run with the credentials from `backend/.env`. They never touch the demo database. Every test starts from empty tables.
@@ -140,6 +140,8 @@ npm test            # 49 tests
 - `useAsyncData` (errors, retry, an older response arriving late);
 - the review actions component;
 - the employee form (validation, server errors shown on the right field) and the employees page (search, refused deactivation);
+- sorting (column toggling, the same order rules as the server) and the sortable column header;
+- the notifications store (a new notification tells the open lists to reload);
 - the calendar grid.
 
 ### Business rules: where they are enforced and tested
@@ -179,6 +181,7 @@ The brief asks for five; employee management was added last as a sixth.
   - Validators are notified when a request is submitted, edited or cancelled.
   - Requesters are notified when their request is approved or rejected, with the comment.
   - A bell shows the unread count (polled every 30 s) and has "mark all as read". Clicking a notification opens the request.
+  - When a poll brings a new notification, the open list reloads with it: the Review table and the calendar for a validator, *My requests* and the balance for a requester.
 - **Why**: without it, a requester has to keep refreshing the page, and a validator doesn't know there is work waiting.
 - **Try it**: as Alice, submit a request. Sign in as Claire: the bell shows it. Reject it with a comment, then sign in as Alice: the bell shows the decision and the reason.
 
@@ -266,7 +269,7 @@ The brief asks for five; employee management was added last as a sixth.
   - A 401 or the token's expiry ends the session and returns the user to the page they were on after signing in.
   - A network error does not sign the user out.
 - Every view that loads data uses `useAsyncData`, which gives each view a loading state, an error state with a Retry button, and an empty state. It also ignores responses that arrive after a newer request, for example when the month is changed quickly.
-- Review filters and the calendar's view and date live in the **URL**, so they survive a reload and can be shared. Invalid values in the URL fall back to defaults instead of breaking the page.
+- Review filters, the Review sort order and the calendar's view and date live in the **URL**, so they survive a reload and can be shared. Invalid values in the URL fall back to defaults instead of breaking the page.
 - Statuses and colours are defined once (`lib/status.ts`). Approved is solid green and Pending is dashed amber, so they differ by colour **and** shape.
 - Below the `md` breakpoint, request lists become cards so the actions stay reachable. The month view shows coloured dots, and tapping a day lists who is off.
 

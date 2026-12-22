@@ -33,9 +33,17 @@ export const requestFiltersSchema = z.object({
 });
 export type RequestFilters = z.output<typeof requestFiltersSchema>;
 
+/** Columns the review list can be sorted by. A fixed list: the value picks an ORDER BY, never SQL text. */
+export const REQUEST_SORT_FIELDS = ["createdAt", "startDate", "employee", "status"] as const;
+export type RequestSortField = (typeof REQUEST_SORT_FIELDS)[number];
+export const SORT_ORDERS = ["asc", "desc"] as const;
+
 export const listRequestsQuerySchema = requestFiltersSchema.extend({
 	page: z.coerce.number().int().min(1).default(1),
 	pageSize: z.coerce.number().int().min(1).max(100).default(10),
+	/** Default: most recently submitted first, as before sorting existed. */
+	sort: z.enum(REQUEST_SORT_FIELDS).default("createdAt"),
+	order: z.enum(SORT_ORDERS).default("desc"),
 });
 export type ListRequestsQuery = z.output<typeof listRequestsQuerySchema>;
 

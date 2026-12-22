@@ -5,6 +5,7 @@ import ReviewActions from '@/components/requests/ReviewActions.vue'
 import StatusBadge from '@/components/requests/StatusBadge.vue'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { formatLongDate } from '@/lib/dates'
+import { plural } from '@/lib/plural'
 import { useAuthStore } from '@/stores/auth'
 import { RequestStatus, type CalendarEntry } from '@/types/api'
 
@@ -41,7 +42,7 @@ function onReviewed() {
         <div>
           <dt class="text-muted-foreground">Number of days</dt>
           <dd class="font-medium">
-            {{ entry.days }} day(s)
+            {{ plural(entry.days, 'day') }}
             <span class="font-normal text-muted-foreground">· {{ entry.workingDays }} working</span>
           </dd>
         </div>

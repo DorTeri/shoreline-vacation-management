@@ -61,7 +61,9 @@ describe("Role permissions", () => {
 		};
 		const asValidator = { ...asRequester, id: validator.user.id, role: validator.user.role };
 
-		await expect(requests.list(asRequester, { page: 1, pageSize: 10 })).rejects.toBeInstanceOf(ForbiddenError);
+		await expect(
+			requests.list(asRequester, { page: 1, pageSize: 10, sort: "createdAt", order: "desc" }),
+		).rejects.toBeInstanceOf(ForbiddenError);
 		await expect(requests.findConflicts(asRequester, request.id)).rejects.toBeInstanceOf(ForbiddenError);
 		await expect(users.list(asRequester)).rejects.toBeInstanceOf(ForbiddenError);
 		await expect(requests.approve(asRequester, request.id, null)).rejects.toBeInstanceOf(ForbiddenError);

@@ -11,6 +11,7 @@ import type {
   NotificationList,
   Page,
   RequestFilters,
+  RequestSort,
   RequestStatus,
   Role,
   User,
@@ -28,7 +29,7 @@ export const authApi = {
 export const requestsApi = {
   mine: (status?: RequestStatus) =>
     http.get<VacationRequest[]>('/requests/mine', { params: { status } }).then((r) => r.data),
-  list: (params: RequestFilters & { page: number; pageSize: number }) =>
+  list: (params: RequestFilters & Partial<RequestSort> & { page: number; pageSize: number }) =>
     http.get<Page<VacationRequest>>('/requests', { params }).then((r) => r.data),
   get: (id: string) => http.get<VacationRequestDetail>(`/requests/${id}`).then((r) => r.data),
   create: (input: VacationRequestInput) => http.post<VacationRequest>('/requests', input).then((r) => r.data),

@@ -25,6 +25,7 @@ import {
 import { queryString } from '@/lib/query'
 import { STATUS_META } from '@/lib/status'
 import { cn } from '@/lib/utils'
+import { useNotificationsStore } from '@/stores/notifications'
 import { RequestStatus, type CalendarEntry, type IsoDate } from '@/types/api'
 
 const route = useRoute()
@@ -63,6 +64,9 @@ const to = computed(() => (range.value.to > MAX_DATE ? MAX_DATE : range.value.to
 
 const { data, loading, error, reload } = useAsyncData(() => calendarApi.range(from.value, to.value))
 watch([from, to], reload, { immediate: true })
+// New or decided requests come with a notification; reload so the calendar shows them.
+const notifications = useNotificationsStore()
+watch(() => notifications.arrivals, reload)
 const entries = computed(() => data.value ?? [])
 
 // The calendar shows only these two (rejected and cancelled requests free the dates).

@@ -87,6 +87,74 @@ describe("Validator list, export and calendar", () => {
 		]);
 	});
 
+	describe("Sorting the list", () => {
+		type Row = { id: string; startDate: string; status: string; user: { fullName: string } };
+		const list = async (query: Record<string, string>) => {
+			const res = await call("GET", "/requests", { token: validator.token, query: { pageSize: "50", ...query } });
+			expect(res.status).toBe(200);
+			return res.body.items as Row[];
+		};
+
+		it("sorts by employee name, then by start date", async () => {
+			const asc = await list({ sort: "employee", order: "asc" });
+			expect(asc.map((r) => r.user.fullName)).toEqual(["Alice A", "Alice A", "Alice A", "Bob B", "Bob B"]);
+			expect(asc.slice(0, 3).map((r) => r.startDate)).toEqual([day(2), day(10), day(20)]);
+
+			const desc = await list({ sort: "employee", order: "desc" });
+			expect(desc.map((r) => r.user.fullName)).toEqual(["Bob B", "Bob B", "Alice A", "Alice A", "Alice A"]);
+		});
+
+		it("sorts by vacation dates in both directions", async () => {
+			const asc = await list({ sort: "startDate", order: "asc" });
+			expect(asc.map((r) => r.startDate)).toEqual([day(2), day(3), day(10), day(20), day(30)]);
+			const desc = await list({ sort: "startDate", order: "desc" });
+			expect(desc.map((r) => r.startDate)).toEqual([day(30), day(20), day(10), day(3), day(2)]);
+		});
+
+		it("sorts by status in workflow order, pending first", async () => {
+			const asc = await list({ sort: "status", order: "asc" });
+			expect(asc.map((r) => r.status)).toEqual(["PENDING", "PENDING", "APPROVED", "REJECTED", "CANCELLED"]);
+			// Ties are ordered by start date.
+			expect(asc.slice(0, 2).map((r) => r.startDate)).toEqual([day(3), day(10)]);
+			const desc = await list({ sort: "status", order: "desc" });
+			expect(desc.map((r) => r.status)).toEqual(["CANCELLED", "REJECTED", "APPROVED", "PENDING", "PENDING"]);
+		});
+
+		it("keeps filters and pagination while sorting", async () => {
+			const alicePage = await call("GET", "/requests", {
+				token: validator.token,
+				query: { userId: alice.user.id, sort: "startDate", order: "asc", pageSize: "2", page: "2" },
+			});
+			expect(alicePage.body).toMatchObject({ total: 3, page: 2, totalPages: 2 });
+			expect(alicePage.body.items.map((r: Row) => r.startDate)).toEqual([day(20)]);
+		});
+
+		it("pages a sorted list without duplicates or gaps", async () => {
+			const seen: string[] = [];
+			for (let page = 1; page <= 3; page++) {
+				const res = await call("GET", "/requests", {
+					token: validator.token,
+					query: { sort: "employee", order: "asc", pageSize: "2", page: String(page) },
+				});
+				seen.push(...res.body.items.map((r: Row) => r.id));
+			}
+			expect(seen).toHaveLength(5);
+			expect(new Set(seen).size).toBe(5);
+		});
+
+		it("refuses an unknown sort column or order", async () => {
+			const res = await call("GET", "/requests", {
+				token: validator.token,
+				query: { sort: "reason; DROP TABLE users", order: "sideways" },
+			});
+			expect(res.status).toBe(400);
+			expect(res.body.error.details.fields.map((f: { field: string }) => f.field).sort()).toEqual([
+				"order",
+				"sort",
+			]);
+		});
+	});
+
 	it("lists only my own requests for a requester", async () => {
 		const res = await call("GET", "/requests/mine", { token: bob.token });
 		expect(res.status).toBe(200);

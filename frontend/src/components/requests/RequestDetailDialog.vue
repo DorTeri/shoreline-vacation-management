@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { formatDateTime, formatLongDate } from '@/lib/dates'
+import { plural } from '@/lib/plural'
 import { STATUS_META } from '@/lib/status'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth'
@@ -78,7 +79,10 @@ async function onReviewed(updated: VacationRequest) {
           </div>
           <div>
             <dt class="text-muted-foreground">Duration</dt>
-            <dd class="font-medium">{{ detail.workingDays }} working · {{ detail.days }} calendar day(s)</dd>
+            <dd class="font-medium">
+              {{ plural(detail.workingDays, 'working day') }}
+              <span class="font-normal text-muted-foreground">· {{ plural(detail.days, 'calendar day') }}</span>
+            </dd>
           </div>
           <div>
             <dt class="text-muted-foreground">Status</dt>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CalendarDays, ClipboardCheck, LogOut, Plane, Users } from '@lucide/vue'
+import { CalendarCheck, CalendarDays, ClipboardCheck, LogOut, TreePalm, Users } from '@lucide/vue'
 import { computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import NotificationBell from '@/components/notifications/NotificationBell.vue'
@@ -23,7 +23,7 @@ const router = useRouter()
 
 const links = computed(() => [
   ...(auth.isRequester
-    ? [{ name: RouteName.MY_REQUESTS, label: 'My requests', icon: Plane }]
+    ? [{ name: RouteName.MY_REQUESTS, label: 'My requests', icon: CalendarCheck }]
     : [
         { name: RouteName.REVIEW, label: 'Review', icon: ClipboardCheck },
         { name: RouteName.EMPLOYEES, label: 'Employees', icon: Users },
@@ -56,7 +56,7 @@ async function logout() {
       <div class="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 sm:gap-6">
         <RouterLink to="/" class="flex items-center gap-2 font-semibold">
           <span class="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground"
-            ><Plane class="size-4"
+            ><TreePalm class="size-4"
           /></span>
           Vacations
         </RouterLink>

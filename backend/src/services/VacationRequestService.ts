@@ -33,6 +33,9 @@ type ReviewDecision =
  * user row: two concurrent submissions of the same user are serialized, so the overlap and
  * balance checks cannot both pass on stale data (the DB exclusion constraint is the last guard).
  */
+/** Sort key for "status": pending, approved, rejected, cancelled. */
+const STATUS_RANK_SQL = `CASE r.status WHEN '${RequestStatus.PENDING}' THEN 0 WHEN '${RequestStatus.APPROVED}' THEN 1 WHEN '${RequestStatus.REJECTED}' THEN 2 ELSE 3 END`;
+
 export class VacationRequestService {
 	constructor(
 		private readonly ds: DataSource,
@@ -122,14 +125,36 @@ export class VacationRequestService {
 
 	async list(actor: AuthUser, query: ListRequestsQuery): Promise<{ items: VacationRequestEntity[]; total: number }> {
 		assertCanSeeTeamRequests(actor.role);
-		const [items, total] = await this.ds.getRepository(VacationRequestEntity).findAndCount({
-			where: this.filtersToWhere(query),
-			relations: { user: true, reviewer: true },
-			// `id` breaks ties: rows created in one transaction share a timestamp, and pages must not overlap.
-			order: { createdAt: "DESC", id: "DESC" },
-			skip: (query.page - 1) * query.pageSize,
-			take: query.pageSize,
-		});
+		const direction = query.order === "asc" ? "ASC" : "DESC";
+		const qb = this.ds
+			.getRepository(VacationRequestEntity)
+			.createQueryBuilder("r")
+			.leftJoinAndSelect("r.user", "u")
+			.leftJoinAndSelect("r.reviewer", "rv")
+			.where(this.filtersToWhere(query));
+		switch (query.sort) {
+			case "employee":
+				qb.orderBy("lower(u.full_name)", direction).addOrderBy("r.startDate", "ASC");
+				break;
+			case "startDate":
+				qb.orderBy("r.startDate", direction).addOrderBy("r.endDate", direction);
+				break;
+			case "status":
+				// Workflow order, not alphabetical: what still needs a decision comes first.
+				qb.addSelect(STATUS_RANK_SQL, "status_rank")
+					.orderBy("status_rank", direction)
+					.addOrderBy("r.startDate", "ASC");
+				break;
+			default:
+				qb.orderBy("r.createdAt", direction);
+		}
+		// `id` breaks ties: rows created in one transaction share a timestamp, and pages must not overlap.
+		// Both joins are many-to-one (one row per request), so a plain OFFSET/LIMIT pages correctly.
+		const [items, total] = await qb
+			.addOrderBy("r.id", direction)
+			.offset((query.page - 1) * query.pageSize)
+			.limit(query.pageSize)
+			.getManyAndCount();
 		return { items, total };
 	}
 

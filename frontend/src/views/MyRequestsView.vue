@@ -5,6 +5,7 @@ import { toast } from 'vue-sonner'
 import { requestsApi, usersApi } from '@/api'
 import { toApiError } from '@/api/http'
 import ErrorAlert from '@/components/ErrorAlert.vue'
+import SortableHead from '@/components/SortableHead.vue'
 import BalanceCard from '@/components/requests/BalanceCard.vue'
 import MyRequestActions from '@/components/requests/MyRequestActions.vue'
 import RequestDetailDialog from '@/components/requests/RequestDetailDialog.vue'
@@ -21,14 +22,18 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { useDeepLinkDialog } from '@/composables/useDeepLinkDialog'
 import { formatRange, formatTimestampDate, today } from '@/lib/dates'
+import { plural } from '@/lib/plural'
+import { DEFAULT_SORT, nextSort, sortRequests } from '@/lib/sorting'
 import { ALL, STATUS_META, STATUSES, type StatusFilter } from '@/lib/status'
-import { RequestStatus, type VacationRequest } from '@/types/api'
+import { useNotificationsStore } from '@/stores/notifications'
+import { RequestStatus, type RequestSort, type RequestSortField, type VacationRequest } from '@/types/api'
 
 const tab = ref<StatusFilter>(ALL)
 const currentYear = Number(today().slice(0, 4))
@@ -57,6 +62,9 @@ void loadRequests()
 
 /** After a change: the list and the balance both move. */
 const load = () => Promise.all([loadRequests(), loadBalance()])
+// A decision on one of my requests arrives as a notification: refresh the list and the balance with it.
+const notifications = useNotificationsStore()
+watch(() => notifications.arrivals, load)
 
 const counts = computed(() => {
   const list = requests.value ?? []
@@ -64,8 +72,27 @@ const counts = computed(() => {
   for (const r of list) c[r.status]++
   return c
 })
-const visible = computed(
-  () => (tab.value === ALL ? requests.value : requests.value?.filter((r) => r.status === tab.value)) ?? [],
+// The whole list is already here (no paging), so sorting happens in the browser, with the server's rules.
+const sort = ref<RequestSort>(DEFAULT_SORT)
+const sortBy = (field: RequestSortField) => (sort.value = nextSort(sort.value, field))
+const SORT_OPTIONS: { value: string; label: string }[] = [
+  { value: 'createdAt:desc', label: 'Newest submitted' },
+  { value: 'startDate:asc', label: 'Dates, soonest first' },
+  { value: 'startDate:desc', label: 'Dates, latest first' },
+  { value: 'status:asc', label: 'Status, pending first' },
+]
+const sortOption = computed<string>({
+  get: () => `${sort.value.sort}:${sort.value.order}`,
+  set: (v) => {
+    const [field, order] = v.split(':') as [RequestSortField, 'asc' | 'desc']
+    sort.value = { sort: field, order }
+  },
+})
+const visible = computed(() =>
+  sortRequests(
+    (tab.value === ALL ? requests.value : requests.value?.filter((r) => r.status === tab.value)) ?? [],
+    sort.value,
+  ),
 )
 
 function openCreate() {
@@ -164,13 +191,21 @@ async function confirmCancel() {
         <button class="text-primary hover:underline" @click="openCreate">Plan some time off</button>.
       </p>
       <template v-else>
+        <div class="border-b p-3 md:hidden">
+          <Select v-model="sortOption">
+            <SelectTrigger class="w-full" aria-label="Sort by"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="o in SORT_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
         <!-- Phones: one card per request, actions always visible (no horizontal scrolling). -->
         <ul class="divide-y md:hidden">
           <li v-for="r in visible" :key="r.id" class="flex items-start justify-between gap-3 p-4">
             <div class="min-w-0 space-y-1 text-sm">
               <p class="font-medium">{{ formatRange(r.startDate, r.endDate) }}</p>
               <p class="text-muted-foreground">
-                {{ r.workingDays }} working day(s) · submitted {{ formatTimestampDate(r.createdAt) }}
+                {{ plural(r.workingDays, 'working day') }} · submitted {{ formatTimestampDate(r.createdAt) }}
               </p>
               <p v-if="r.reason" class="truncate text-muted-foreground">{{ r.reason }}</p>
               <StatusBadge :status="r.status" />
@@ -185,11 +220,11 @@ async function confirmCancel() {
         <Table class="hidden md:table">
           <TableHeader>
             <TableRow>
-              <TableHead class="pl-4">Dates</TableHead>
+              <SortableHead class="pl-4" field="startDate" label="Dates" :current="sort" @sort="sortBy" />
               <TableHead>Working days</TableHead>
               <TableHead>Reason</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Submitted</TableHead>
+              <SortableHead field="status" label="Status" :current="sort" @sort="sortBy" />
+              <SortableHead field="createdAt" label="Submitted" :current="sort" @sort="sortBy" />
               <TableHead class="pr-4 text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>

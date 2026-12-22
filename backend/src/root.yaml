@@ -186,8 +186,14 @@ paths:
         - { in: query, name: userId, schema: { type: string, format: uuid } }
         - { in: query, name: page, schema: { type: integer, default: 1 } }
         - { in: query, name: pageSize, schema: { type: integer, default: 10, maximum: 100 } }
+        - in: query
+          name: sort
+          description: Sort column. `status` uses workflow order (pending, approved, rejected, cancelled).
+          schema: { type: string, enum: [createdAt, startDate, employee, status], default: createdAt }
+        - { in: query, name: order, schema: { type: string, enum: [asc, desc], default: desc } }
       responses:
         '200': { description: Page of requests }
+        '400': { description: Unknown sort column or order }
 
   /requests/:id:
     get:

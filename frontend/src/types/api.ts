@@ -161,6 +161,15 @@ export interface RequestFilters {
   userId?: string
 }
 
+/** Columns the review list can be sorted by (mirrors REQUEST_SORT_FIELDS in the backend DTO). */
+export const REQUEST_SORT_FIELDS = ['createdAt', 'startDate', 'employee', 'status'] as const
+export type RequestSortField = (typeof REQUEST_SORT_FIELDS)[number]
+export type SortOrder = 'asc' | 'desc'
+export interface RequestSort {
+  sort: RequestSortField
+  order: SortOrder
+}
+
 export interface Conflict {
   id: string
   user: UserRef | null

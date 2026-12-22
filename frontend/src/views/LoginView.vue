@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { Plane } from '@lucide/vue'
-import { reactive, ref } from 'vue'
+import { CircleAlert, TreePalm } from '@lucide/vue'
+import { reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toApiError } from '@/api/http'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -17,6 +16,12 @@ const route = useRoute()
 const form = reactive({ email: '', password: '' })
 const error = ref<string | null>(null)
 const loading = ref(false)
+
+// The message (and the red fields) go away as soon as the user corrects what they typed.
+watch(
+  () => [form.email, form.password],
+  () => (error.value = null),
+)
 
 // Seeded by `npm run db:seed` in the backend. Dev server only: in a production build import.meta.env.DEV
 // is the constant false, so the list and the password are removed from the bundle.
@@ -66,7 +71,7 @@ async function submit() {
     <div class="w-full max-w-sm space-y-4">
       <div class="flex items-center justify-center gap-2 text-lg font-semibold">
         <span class="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground"
-          ><Plane class="size-4"
+          ><TreePalm class="size-4"
         /></span>
         Vacations
       </div>
@@ -77,6 +82,16 @@ async function submit() {
         </CardHeader>
         <form novalidate @submit.prevent="submit">
           <CardContent class="grid gap-4">
+            <!-- A tinted, borderless note above the fields, so it reads as a message and not as a third input. -->
+            <div
+              v-if="error"
+              id="login-error"
+              role="alert"
+              class="flex items-start gap-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive"
+            >
+              <CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <span>{{ error }}</span>
+            </div>
             <div class="grid gap-1.5">
               <Label for="email">Email</Label>
               <Input
@@ -85,15 +100,21 @@ async function submit() {
                 type="email"
                 autocomplete="username"
                 placeholder="you@example.com"
+                :aria-invalid="!!error || undefined"
+                :aria-describedby="error ? 'login-error' : undefined"
               />
             </div>
             <div class="grid gap-1.5">
               <Label for="password">Password</Label>
-              <Input id="password" v-model="form.password" type="password" autocomplete="current-password" />
+              <Input
+                id="password"
+                v-model="form.password"
+                type="password"
+                autocomplete="current-password"
+                :aria-invalid="!!error || undefined"
+                :aria-describedby="error ? 'login-error' : undefined"
+              />
             </div>
-            <Alert v-if="error" variant="destructive"
-              ><AlertDescription>{{ error }}</AlertDescription></Alert
-            >
           </CardContent>
           <CardFooter class="mt-4">
             <Button type="submit" class="w-full" :disabled="loading">{{ loading ? 'Signing in…' : 'Sign in' }}</Button>

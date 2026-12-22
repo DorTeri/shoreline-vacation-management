@@ -124,4 +124,25 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Tailwind v4 no longer gives buttons a pointer cursor. One rule here covers every clickable control. */
+  button,
+  [role='button'],
+  [role='menuitem'],
+  [role='menuitemcheckbox'],
+  [role='option'],
+  [role='tab'],
+  [role='checkbox'],
+  [role='switch'],
+  [role='combobox'],
+  select,
+  summary,
+  input[type='checkbox'],
+  input[type='radio'] {
+    cursor: pointer;
+  }
+  :disabled,
+  [aria-disabled='true'],
+  [data-disabled] {
+    cursor: not-allowed;
+  }
 }

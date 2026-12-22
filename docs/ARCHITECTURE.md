@@ -83,7 +83,7 @@ and are called by the service. Overlap is checked by the service (query) **and**
 | GET | /me/balance | REQUESTER | Allowance / used / pending / remaining (feature) |
 | POST | /requests | REQUESTER | Create |
 | GET | /requests/mine | REQUESTER | My requests (filter by status) |
-| GET | /requests | VALIDATOR | All requests, filter status + user, paginated |
+| GET | /requests | VALIDATOR | All requests, filter status + user, sort (`sort=createdAt\|startDate\|employee\|status`, `order=asc\|desc`), paginated |
 | GET | /requests/export | VALIDATOR | CSV export of the same filters (feature) |
 | GET | /requests/:id | authenticated | Detail + history (owner or validator) |
 | PUT | /requests/:id | REQUESTER | Edit own pending request |
@@ -139,9 +139,10 @@ Clicking an entry opens a details dialog; validators get Approve / Reject button
 - **Unit** (no DB): every business rule, date maths (working days, year split), balance.
 - **Integration** (real Postgres DB `vacation_management_test`, through the real CEF handler, on a fixed clock):
   rules 1–6 end-to-end, auth (401/403, deleted user, bad claims), permissions per role, concurrent approval (409),
-  DB constraints, unknown fields, date bounds, pagination order, export limit, calendar range.
-- **Frontend**: router guard, auth store, form rules, URL query parsing, `useAsyncData`, review actions, employee form
-  and page, calendar grid.
+  DB constraints, unknown fields, date bounds, pagination order, sorting (each column, both directions, stable
+  pages, unknown values refused), export limit, calendar range.
+- **Frontend**: router guard, auth store, notifications store, form rules, URL query parsing, sorting, `useAsyncData`,
+  review actions, sortable header, employee form and page, calendar grid.
 
 ## 6. Self-review of this plan (risks checked before coding)
 
@@ -163,6 +164,8 @@ Made after a review of the finished app, grouped into commits by area.
   the database. Token claims are validated with zod.
 - **Strict request bodies.** Unknown fields are a 400. Emails are trimmed and lowercased, and unique ignoring case.
 - **Stable pagination.** Lists sort by a unique tie-breaker (`id`), so pages never repeat or skip rows.
+- **Sorting without SQL injection.** The review list's `sort` is one of four fixed values, each mapped to a fixed
+  ORDER BY in the service. Status sorts in workflow order (pending, approved, rejected, cancelled), not alphabetically.
 - **CSV export is refused above 5,000 rows** (`422 EXPORT_TOO_LARGE`) instead of being cut silently, and it
   goes through the framework's `Response` so CORS headers apply.
 - **Roles are checked in every service use case**, not only by the route policy.

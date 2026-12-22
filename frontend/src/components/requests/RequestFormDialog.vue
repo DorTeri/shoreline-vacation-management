@@ -18,6 +18,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { calendarDays, isValidDate, MAX_DATE, today, workingDays } from '@/lib/dates'
+import { plural } from '@/lib/plural'
 import { validateRequestForm, type RequestFormErrors } from '@/lib/validation'
 import { REASON_MAX_LENGTH, type VacationRequest } from '@/types/api'
 
@@ -152,20 +153,27 @@ async function submit() {
           <p v-if="fieldErrors.reason" class="text-xs text-destructive">{{ fieldErrors.reason }}</p>
         </div>
 
-        <div v-if="preview" class="rounded-lg bg-muted px-3 py-2 text-sm">
-          <strong class="tabular-nums">{{ preview.working }}</strong> working day(s)
-          <span class="text-muted-foreground">({{ preview.days }} calendar day(s))</span>
-          <template v-if="preview.remaining !== null">
-            ·
-            <span :class="preview.remaining < 0 ? 'font-medium text-destructive' : 'text-muted-foreground'">
-              {{
-                preview.remaining < 0
-                  ? `exceeds your ${preview.year} balance by ${-preview.remaining}`
-                  : `${preview.remaining} left in ${preview.year} after this`
-              }}
-            </span>
-          </template>
-        </div>
+        <dl v-if="preview" class="grid grid-cols-2 gap-3 rounded-lg bg-muted px-3 py-2.5 text-sm" aria-live="polite">
+          <div>
+            <dt class="text-xs text-muted-foreground">Vacation days</dt>
+            <dd class="font-semibold tabular-nums">
+              {{ preview.working }}
+              <span class="text-xs font-normal text-muted-foreground">
+                of {{ plural(preview.days, 'calendar day') }}
+              </span>
+            </dd>
+          </div>
+          <div v-if="preview.remaining !== null">
+            <template v-if="preview.remaining < 0">
+              <dt class="text-xs text-destructive">Over your {{ preview.year }} balance by</dt>
+              <dd class="font-semibold text-destructive tabular-nums">{{ plural(-preview.remaining, 'day') }}</dd>
+            </template>
+            <template v-else>
+              <dt class="text-xs text-muted-foreground">Left in {{ preview.year }} after this</dt>
+              <dd class="font-semibold tabular-nums">{{ plural(preview.remaining, 'day') }}</dd>
+            </template>
+          </div>
+        </dl>
 
         <Alert v-if="serverError" variant="destructive">
           <AlertDescription>{{ serverError }}</AlertDescription>
