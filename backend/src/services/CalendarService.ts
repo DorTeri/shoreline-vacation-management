@@ -1,8 +1,9 @@
-import { DataSource, In, LessThanOrEqual, MoreThanOrEqual } from "typeorm";
+import { DataSource } from "typeorm";
 import { VacationRequestEntity } from "../database/entities";
+import { blockingRequestsOverlapping } from "../database/queries";
 import { AuthUser } from "../domain/authUser";
 import { calendarDays, IsoDate, workingDays } from "../domain/dates";
-import { BLOCKING_STATUSES, Role } from "../domain/enums";
+import { Role } from "../domain/enums";
 import { assertCalendarRange } from "../domain/vacationRules";
 import { CalendarEntryDto, CalendarResponseDto } from "../dto/calendar.dto";
 
@@ -13,11 +14,7 @@ export class CalendarService {
 	async getRange(actor: AuthUser, from: IsoDate, to: IsoDate): Promise<CalendarResponseDto> {
 		assertCalendarRange(from, to);
 		const requests = await this.ds.getRepository(VacationRequestEntity).find({
-			where: {
-				status: In(BLOCKING_STATUSES),
-				startDate: LessThanOrEqual(to),
-				endDate: MoreThanOrEqual(from),
-			},
+			where: blockingRequestsOverlapping(from, to),
 			relations: { user: true },
 			order: { startDate: "ASC" },
 		});

@@ -1,7 +1,8 @@
-import { DataSource, EntityManager, In, LessThanOrEqual, MoreThanOrEqual, Not } from "typeorm";
+import { DataSource, EntityManager, Not } from "typeorm";
 import { UserEntity, VacationRequestEntity } from "../database/entities";
+import { blockingRequestsOverlapping } from "../database/queries";
 import { Clock, workingDaysByYear } from "../domain/dates";
-import { BLOCKING_STATUSES, RequestStatus } from "../domain/enums";
+import { RequestStatus } from "../domain/enums";
 import { NotFoundError } from "../domain/errors";
 import { BalanceDto } from "../dto/balance.dto";
 
@@ -22,10 +23,8 @@ export class BalanceService {
 	async usage(m: EntityManager, userId: string, firstYear: number, lastYear: number, excludeRequestId?: string): Promise<UsageByYear> {
 		const requests = await m.getRepository(VacationRequestEntity).find({
 			where: {
+				...blockingRequestsOverlapping(`${firstYear}-01-01`, `${lastYear}-12-31`),
 				userId,
-				status: In(BLOCKING_STATUSES),
-				startDate: LessThanOrEqual(`${lastYear}-12-31`),
-				endDate: MoreThanOrEqual(`${firstYear}-01-01`),
 				...(excludeRequestId ? { id: Not(excludeRequestId) } : {}),
 			},
 		});

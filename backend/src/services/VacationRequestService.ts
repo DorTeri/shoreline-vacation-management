@@ -1,11 +1,14 @@
-import { DataSource, EntityManager, In, LessThanOrEqual, MoreThanOrEqual, Not } from "typeorm";
+import { DataSource, EntityManager, FindOptionsWhere, Not } from "typeorm";
 import { RequestHistoryEntity, UserEntity, VacationRequestEntity } from "../database/entities";
+import { blockingRequestsOverlapping } from "../database/queries";
 import { AuthUser } from "../domain/authUser";
 import { Clock } from "../domain/dates";
-import { BLOCKING_STATUSES, RequestStatus, Role } from "../domain/enums";
-import { ForbiddenError, NotFoundError } from "../domain/errors";
+import { RequestStatus, Role } from "../domain/enums";
+import { BusinessRuleError, ErrorCode, NotFoundError } from "../domain/errors";
 import {
 	assertCanReview,
+	assertCanSeeTeamRequests,
+	assertCanSubmit,
 	assertEditableByOwner,
 	assertNoOverlap,
 	assertRejectionComment,
@@ -40,9 +43,7 @@ export class VacationRequestService {
 	// ---------- Requester ----------
 
 	async create(actor: AuthUser, input: VacationRequestInput): Promise<VacationRequestEntity> {
-		if (actor.role !== Role.REQUESTER) {
-			throw new ForbiddenError("Only requesters can submit vacation requests.");
-		}
+		assertCanSubmit(actor.role);
 		assertValidNewDates(input.startDate, input.endDate, this.clock.today());
 
 		const id = await this.ds.transaction(async (m) => {
@@ -66,6 +67,7 @@ export class VacationRequestService {
 	}
 
 	async update(actor: AuthUser, id: string, input: VacationRequestInput): Promise<VacationRequestEntity> {
+		assertCanSubmit(actor.role);
 		await this.ds.transaction(async (m) => {
 			const owner = await this.lockUser(m, actor.id);
 			const request = await this.findOwned(m, actor, id);
@@ -84,6 +86,7 @@ export class VacationRequestService {
 	}
 
 	async cancel(actor: AuthUser, id: string): Promise<VacationRequestEntity> {
+		assertCanSubmit(actor.role);
 		await this.ds.transaction(async (m) => {
 			await this.lockUser(m, actor.id);
 			const request = await this.findOwned(m, actor, id);
@@ -95,7 +98,7 @@ export class VacationRequestService {
 		return this.getEntity(id);
 	}
 
-	listMine(actor: AuthUser, query: MyRequestsQuery): Promise<VacationRequestEntity[]> {
+	async listMine(actor: AuthUser, query: MyRequestsQuery): Promise<VacationRequestEntity[]> {
 		return this.ds.getRepository(VacationRequestEntity).find({
 			where: { userId: actor.id, ...(query.status ? { status: query.status } : {}) },
 			relations: { user: true, reviewer: true },
@@ -105,17 +108,18 @@ export class VacationRequestService {
 
 	// ---------- Validator ----------
 
-	approve(actor: AuthUser, id: string, comment: string | null): Promise<VacationRequestEntity> {
+	async approve(actor: AuthUser, id: string, comment: string | null): Promise<VacationRequestEntity> {
 		assertCanReview(actor.role);
 		return this.review(actor, id, { status: RequestStatus.APPROVED, comment: comment?.trim() || null });
 	}
 
-	reject(actor: AuthUser, id: string, comment: string | null): Promise<VacationRequestEntity> {
+	async reject(actor: AuthUser, id: string, comment: string | null): Promise<VacationRequestEntity> {
 		assertCanReview(actor.role);
 		return this.review(actor, id, { status: RequestStatus.REJECTED, comment: assertRejectionComment(comment) });
 	}
 
-	async list(query: ListRequestsQuery): Promise<{ items: VacationRequestEntity[]; total: number }> {
+	async list(actor: AuthUser, query: ListRequestsQuery): Promise<{ items: VacationRequestEntity[]; total: number }> {
+		assertCanSeeTeamRequests(actor.role);
 		const [items, total] = await this.ds.getRepository(VacationRequestEntity).findAndCount({
 			where: this.filtersToWhere(query),
 			relations: { user: true, reviewer: true },
@@ -127,26 +131,31 @@ export class VacationRequestService {
 		return { items, total };
 	}
 
-	/** Feature "CSV export": same filters as the list, no pagination, capped. */
-	listForExport(filters: RequestFilters): Promise<VacationRequestEntity[]> {
-		return this.ds.getRepository(VacationRequestEntity).find({
+	/** Feature "CSV export": same filters as the list, no pagination. Too many rows is an error, never a silent cut. */
+	async listForExport(actor: AuthUser, filters: RequestFilters): Promise<VacationRequestEntity[]> {
+		assertCanSeeTeamRequests(actor.role);
+		const rows = await this.ds.getRepository(VacationRequestEntity).find({
 			where: this.filtersToWhere(filters),
 			relations: { user: true, reviewer: true },
 			order: { startDate: "ASC", id: "ASC" },
-			take: EXPORT_LIMIT,
+			take: EXPORT_LIMIT + 1,
 		});
+		if (rows.length > EXPORT_LIMIT) {
+			throw new BusinessRuleError(
+				ErrorCode.EXPORT_TOO_LARGE,
+				`The export is limited to ${EXPORT_LIMIT} requests. Narrow it with the status or employee filter.`,
+				{ limit: EXPORT_LIMIT },
+			);
+		}
+		return rows;
 	}
 
 	/** Feature "team conflicts": colleagues who are off (pending or approved) during the same dates. */
-	async findConflicts(id: string): Promise<VacationRequestEntity[]> {
+	async findConflicts(actor: AuthUser, id: string): Promise<VacationRequestEntity[]> {
+		assertCanSeeTeamRequests(actor.role);
 		const request = await this.getEntity(id);
 		return this.ds.getRepository(VacationRequestEntity).find({
-			where: {
-				userId: Not(request.userId),
-				status: In(BLOCKING_STATUSES),
-				startDate: LessThanOrEqual(request.endDate),
-				endDate: MoreThanOrEqual(request.startDate),
-			},
+			where: { ...blockingRequestsOverlapping(request.startDate, request.endDate), userId: Not(request.userId) },
 			relations: { user: true },
 			order: { startDate: "ASC" },
 		});
@@ -203,10 +212,8 @@ export class VacationRequestService {
 	): Promise<void> {
 		const overlapping = await m.getRepository(VacationRequestEntity).find({
 			where: {
+				...blockingRequestsOverlapping(input.startDate, input.endDate),
 				userId: owner.id,
-				status: In(BLOCKING_STATUSES),
-				startDate: LessThanOrEqual(input.endDate),
-				endDate: MoreThanOrEqual(input.startDate),
 				...(excludeId ? { id: Not(excludeId) } : {}),
 			},
 			order: { startDate: "ASC" },
@@ -244,7 +251,7 @@ export class VacationRequestService {
 		return request;
 	}
 
-	private filtersToWhere(filters: RequestFilters) {
+	private filtersToWhere(filters: RequestFilters): FindOptionsWhere<VacationRequestEntity> {
 		return {
 			...(filters.status ? { status: filters.status } : {}),
 			...(filters.userId ? { userId: filters.userId } : {}),

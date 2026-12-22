@@ -64,9 +64,25 @@ export function assertRejectionComment(comment: string | null | undefined): stri
 
 /** Rule 6: only validators approve or reject. */
 export function assertCanReview(role: Role): void {
-	if (role !== Role.VALIDATOR) {
-		throw new ForbiddenError("Only validators can approve or reject requests.");
-	}
+	assertRole(role, Role.VALIDATOR, "Only validators can approve or reject requests.");
+}
+
+/** Requesters own vacation requests: only they submit, edit or cancel them (validators review). */
+export function assertCanSubmit(role: Role): void {
+	assertRole(role, Role.REQUESTER, "Only requesters can submit, edit or cancel vacation requests.");
+}
+
+/** The team-wide views (all requests, export, conflicts, user list) are for validators. */
+export function assertCanSeeTeamRequests(role: Role): void {
+	assertRole(role, Role.VALIDATOR, "Only validators can see the whole team's requests.");
+}
+
+/**
+ * Routes already declare their roles in root.yaml (`x-auth`); services check again so a use case is
+ * safe whoever calls it (another route, a script, a test).
+ */
+function assertRole(actual: Role, required: Role, message: string): void {
+	if (actual !== required) throw new ForbiddenError(message);
 }
 
 /** Feature "leave balance": the request must fit in the yearly allowance of working days. */

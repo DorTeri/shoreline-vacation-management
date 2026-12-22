@@ -114,6 +114,12 @@ describe("Authentication", () => {
 		expect((await call("GET", "/requests/mine", { token: validator.token })).status).toBe(403);
 	});
 
+	it("exposes a public health check that pings the database", async () => {
+		const res = await call("GET", "/health");
+		expect(res.status).toBe(200);
+		expect(res.body).toEqual({ status: "ok", database: "ok" });
+	});
+
 	it("returns 404 for unknown routes", async () => {
 		const { token } = await createRequester();
 		const res = await call("GET", "/nope", { token });

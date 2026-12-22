@@ -8,7 +8,14 @@ info:
       - `x-inputParser` the DTO parser/validator (optional)
       - `x-auth`        who may call it: `public`, `authenticated` (default) or a role / list of roles.
     Specific paths are declared before parameterised ones: the framework matches in declaration order.
+    Errors always use the `Error` shape below. Every non-public route can answer 401 (no, bad or expired
+    token, or a deleted user); routes limited to a role answer 403 to the other role. Request bodies are
+    strict: an unknown field is a 400. Dates are `YYYY-MM-DD` between 2000-01-01 and 2099-12-31.
 components:
+  parameters:
+    RequestId: { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+    StatusFilter:
+      { in: query, name: status, schema: { type: string, enum: [PENDING, APPROVED, REJECTED, CANCELLED] } }
   securitySchemes:
     bearerAuth:
       type: http
@@ -17,6 +24,7 @@ components:
   schemas:
     VacationRequestInput:
       type: object
+      additionalProperties: false
       required: [startDate, endDate]
       properties:
         startDate: { type: string, format: date, example: "2027-01-11" }
@@ -24,6 +32,7 @@ components:
         reason: { type: string, maxLength: 500, nullable: true }
     ReviewInput:
       type: object
+      additionalProperties: false
       properties:
         comment: { type: string, maxLength: 500, description: Required to reject }
     Error:
@@ -32,13 +41,30 @@ components:
         error:
           type: object
           properties:
-            code: { type: string, example: OVERLAPPING_REQUEST }
+            code:
+              type: string
+              enum: [VALIDATION_FAILED, UNAUTHENTICATED, INVALID_CREDENTIALS, FORBIDDEN, NOT_FOUND,
+                     END_BEFORE_START, START_IN_PAST, OVERLAPPING_REQUEST, NOT_PENDING,
+                     REJECTION_COMMENT_REQUIRED, INSUFFICIENT_BALANCE, RANGE_TOO_LARGE,
+                     EXPORT_TOO_LARGE, INTERNAL_ERROR]
             message: { type: string }
             details: { type: object }
 security:
   - bearerAuth: []
 
 paths:
+  # ---------------- Ops ----------------
+  /health:
+    get:
+      tags: [Ops]
+      summary: Liveness and database check
+      x-auth: public
+      x-handler: handlers/health#health
+      security: []
+      responses:
+        '200': { description: Up, database reachable }
+        '503': { description: Database unreachable }
+
   # ---------------- Auth ----------------
   /auth/login:
     post:
@@ -92,7 +118,7 @@ paths:
       x-handler: handlers/requests#listMyRequests
       x-inputParser: handlers/requests#parseMyRequestsQuery
       parameters:
-        - { in: query, name: status, schema: { type: string, enum: [PENDING, APPROVED, REJECTED, CANCELLED] } }
+        - $ref: '#/components/parameters/StatusFilter'
       responses:
         '200': { description: List of my requests }
 
@@ -104,13 +130,14 @@ paths:
       x-handler: handlers/requests#exportRequests
       x-inputParser: handlers/requests#parseExportQuery
       parameters:
-        - { in: query, name: status, schema: { type: string } }
+        - $ref: '#/components/parameters/StatusFilter'
         - { in: query, name: userId, schema: { type: string, format: uuid } }
       responses:
         '200':
           description: CSV file
           content:
             text/csv: {}
+        '422': { description: More than 5000 rows match (EXPORT_TOO_LARGE) }
 
   /requests:
     post:
@@ -136,7 +163,7 @@ paths:
       x-handler: handlers/requests#listRequests
       x-inputParser: handlers/requests#parseListQuery
       parameters:
-        - { in: query, name: status, schema: { type: string } }
+        - $ref: '#/components/parameters/StatusFilter'
         - { in: query, name: userId, schema: { type: string, format: uuid } }
         - { in: query, name: page, schema: { type: integer, default: 1 } }
         - { in: query, name: pageSize, schema: { type: integer, default: 10, maximum: 100 } }
@@ -150,6 +177,8 @@ paths:
       x-auth: authenticated
       x-handler: handlers/requests#getRequest
       x-inputParser: handlers/requests#parseIdOnly
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
       responses:
         '200': { description: Request + history }
         '404': { description: Not found (or not yours) }
@@ -159,6 +188,8 @@ paths:
       x-auth: REQUESTER
       x-handler: handlers/requests#updateRequest
       x-inputParser: handlers/requests#parseUpdate
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
       requestBody:
         required: true
         content:
@@ -167,6 +198,7 @@ paths:
       responses:
         '200': { description: Updated }
         '409': { description: Not pending, or overlaps }
+        '422': { description: Started already, in the past, end before start, or balance }
 
   /requests/:id/cancel:
     post:
@@ -175,6 +207,8 @@ paths:
       x-auth: REQUESTER
       x-handler: handlers/requests#cancelRequest
       x-inputParser: handlers/requests#parseIdOnly
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
       responses:
         '200': { description: Cancelled }
         '409': { description: Not pending }
@@ -186,6 +220,8 @@ paths:
       x-auth: VALIDATOR
       x-handler: handlers/requests#approveRequest
       x-inputParser: handlers/requests#parseReview
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
       requestBody:
         content:
           application/json:
@@ -201,6 +237,8 @@ paths:
       x-auth: VALIDATOR
       x-handler: handlers/requests#rejectRequest
       x-inputParser: handlers/requests#parseReview
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
       requestBody:
         required: true
         content:
@@ -217,6 +255,8 @@ paths:
       x-auth: VALIDATOR
       x-handler: handlers/requests#listConflicts
       x-inputParser: handlers/requests#parseIdOnly
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
       responses:
         '200': { description: Overlapping requests of other users }
 
@@ -273,5 +313,7 @@ paths:
       x-auth: authenticated
       x-handler: handlers/notifications#markNotificationRead
       x-inputParser: handlers/notifications#parseNotificationId
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
       responses:
         '200': { description: OK }

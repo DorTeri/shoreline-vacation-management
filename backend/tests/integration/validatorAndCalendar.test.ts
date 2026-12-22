@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { getDataSource } from "../../src/database/data-source";
 import { VacationRequestEntity } from "../../src/database/entities";
 import { RequestStatus } from "../../src/domain/enums";
+import { EXPORT_LIMIT } from "../../src/services/VacationRequestService";
 import { call } from "../support/api";
 import { createRequester, createValidator, day, insertRequest, resetDatabase, TestUser } from "../support/fixtures";
 
@@ -85,6 +86,18 @@ describe("Validator list, export and calendar", () => {
 		const lines = res.raw.trim().split("\r\n");
 		expect(lines).toHaveLength(3); // header + 2 pending
 		expect(lines[1]).toContain('"PENDING"');
+	});
+
+	it("refuses an export above the limit instead of cutting it silently", async () => {
+		const ds = await getDataSource();
+		await ds.query(
+			`INSERT INTO vacation_requests (user_id, start_date, end_date, status)
+			 SELECT $1, DATE '2030-01-01' + n, DATE '2030-01-01' + n, 'CANCELLED' FROM generate_series(1, $2::int) AS n`,
+			[bob.user.id, EXPORT_LIMIT + 1],
+		);
+		const res = await call("GET", "/requests/export", { token: validator.token, query: { status: "CANCELLED" } });
+		expect(res.status).toBe(422);
+		expect(res.body.error).toMatchObject({ code: "EXPORT_TOO_LARGE", details: { limit: EXPORT_LIMIT } });
 	});
 
 	it("shows teammates who are off on the same dates", async () => {

@@ -4,6 +4,7 @@ import { registerHandlerRefs } from "commoneventframework";
 
 import * as __cef_handlers_auth from "../handlers/auth";
 import * as __cef_handlers_calendar from "../handlers/calendar";
+import * as __cef_handlers_health from "../handlers/health";
 import * as __cef_handlers_notifications from "../handlers/notifications";
 import * as __cef_handlers_requests from "../handlers/requests";
 import * as __cef_handlers_users from "../handlers/users";
@@ -16,6 +17,7 @@ export class HandlerRegistry {
 			"handlers/auth#parseLogin": __cef_handlers_auth.parseLogin,
 			"handlers/calendar#getCalendar": __cef_handlers_calendar.getCalendar,
 			"handlers/calendar#parseCalendarQuery": __cef_handlers_calendar.parseCalendarQuery,
+			"handlers/health#health": __cef_handlers_health.health,
 			"handlers/notifications#listNotifications": __cef_handlers_notifications.listNotifications,
 			"handlers/notifications#markAllNotificationsRead": __cef_handlers_notifications.markAllNotificationsRead,
 			"handlers/notifications#markNotificationRead": __cef_handlers_notifications.markNotificationRead,

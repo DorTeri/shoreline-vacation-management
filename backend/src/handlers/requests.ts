@@ -68,9 +68,9 @@ export const listMyRequests: RouteHandler<MyRequestsQuery> = async (input, event
 };
 
 // GET /requests (validator)
-export const listRequests: RouteHandler<ListRequestsQuery> = async (input): Promise<PageDto<VacationRequestDto>> => {
+export const listRequests: RouteHandler<ListRequestsQuery> = async (input, event): Promise<PageDto<VacationRequestDto>> => {
 	const { requests } = await getContainer();
-	const { items, total } = await requests.list(input);
+	const { items, total } = await requests.list(requireAuth(event), input);
 	return {
 		items: items.map(toVacationRequestDto),
 		total,
@@ -81,9 +81,9 @@ export const listRequests: RouteHandler<ListRequestsQuery> = async (input): Prom
 };
 
 // GET /requests/export (validator) -> text/csv
-export const exportRequests: RouteHandler<RequestFilters> = async (input) => {
+export const exportRequests: RouteHandler<RequestFilters> = async (input, event) => {
 	const { requests } = await getContainer();
-	const csv = toRequestsCsv((await requests.listForExport(input)).map(toVacationRequestDto));
+	const csv = toRequestsCsv((await requests.listForExport(requireAuth(event), input)).map(toVacationRequestDto));
 	// The framework's Response adds the CORS headers; it always JSON-encodes, so the CSV text is set afterwards.
 	const response = new Response(200, {}, {
 		"Content-Type": "text/csv; charset=utf-8",
@@ -126,7 +126,7 @@ export const rejectRequest: RouteHandler<WithId<ReviewInput>> = async ({ id, com
 };
 
 // GET /requests/:id/conflicts (validator)
-export const listConflicts: RouteHandler<WithId> = async ({ id }): Promise<ConflictDto[]> => {
+export const listConflicts: RouteHandler<WithId> = async ({ id }, event): Promise<ConflictDto[]> => {
 	const { requests } = await getContainer();
-	return (await requests.findConflicts(id)).map(toConflictDto);
+	return (await requests.findConflicts(requireAuth(event), id)).map(toConflictDto);
 };

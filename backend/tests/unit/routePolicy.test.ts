@@ -24,7 +24,7 @@ describe("route policies (x-auth in root.yaml)", () => {
 		expect(policyFor(new Map(), "GET", "/whatever")).toEqual({ public: false, roles: "any" });
 	});
 
-	it("every route in root.yaml declares x-auth explicitly, and only login is public", () => {
+	it("every route in root.yaml declares x-auth explicitly, and only health and login are public", () => {
 		const spec = yaml.load(fs.readFileSync(ROOT_YAML, "utf8")) as { paths: Record<string, Record<string, Record<string, unknown>>> };
 		const publicRoutes: string[] = [];
 		for (const [route, methods] of Object.entries(spec.paths)) {
@@ -33,7 +33,7 @@ describe("route policies (x-auth in root.yaml)", () => {
 				if (op["x-auth"] === "public") publicRoutes.push(`${method.toUpperCase()} ${route}`);
 			}
 		}
-		expect(publicRoutes).toEqual(["POST /auth/login"]);
+		expect(publicRoutes).toEqual(["GET /health", "POST /auth/login"]);
 		expect(loadRoutePolicies(ROOT_YAML).get("POST /requests/:id/approve")).toEqual({ public: false, roles: ["VALIDATOR"] });
 	});
 });
