@@ -263,48 +263,14 @@ npm test            # 38 tests
 
 ## How I used AI
 
-I built this with Claude (Claude Code), which wrote the code, the tests and these docs. My part was the direction: what to build, what to review, which recommendations to accept or reject, and what to keep out of scope. I did not write the code by hand.
+I used Claude Code to generate the implementation, automated tests, and documentation, while directing the scope, technical requirements, and improvement process.
 
-**What I asked for and decided**
-- **Initial implementation from the brief.** I gave the assignment and asked for the open questions, the tests and the DTOs to be thought through before any code was written. The result is `docs/ARCHITECTURE.md`, then the first six commits.
-- **A critical review of the finished app.** I asked for a review as a VP of R&D would do it: functionality, readability, the way the code is written, typing and enums.
-- **Code quality.** I asked for better TypeScript quality, constants for the domain values (roles, statuses, error codes, events), and more readable, maintainable code.
-- **No over-engineering.** I asked to fix rather than rebuild, and to avoid unnecessary architecture: no shared types package for a handful of types, no generic repositories or extra layers, no Docker (CI included), and no recommendation applied without evaluating it first.
-- **No invented business rule.** The review proposed a maximum vacation length to stop a very long date range from blocking the server. I asked to reconsider that and to investigate an efficient date calculation first. Working days are now counted in constant time, with only a technical bound on accepted dates (2000–2099).
-- **Stronger tests and an independent final check.** I asked for stronger tests on a real PostgreSQL database that never touches the demo data, and for a final verification of every requirement, including a clean install, the browser flows, mobile and keyboard use.
-- **Honest history.** I asked that AI use be disclosed here rather than through commit trailers, and that the commit history be consolidated without inventing or backdating work (see *Git history*).
+After the initial implementation, I requested a critical review focusing on architecture, TypeScript quality, readability, business rules, and edge cases. I then evaluated the recommendations and directed a second improvement round, prioritizing correctness, maintainability, and simplicity over unnecessary abstractions.
 
-**What the AI found and fixed on its own**
-- **From reading the framework's source** (router, dev server, codegen) instead of guessing its API:
-  - routes are matched in declaration order;
-  - query strings are not URL-decoded;
-  - the scaffold calls the input parser synchronously;
-  - `root.yaml` is found through `process.argv`.
-- **From the review and its own testing**:
-  - a date range spanning centuries took 14.5 s to answer;
-  - an invalid calendar date in the URL blanked the page;
-  - pagination could repeat rows;
-  - a deleted user's token still worked;
-  - unknown body fields were silently accepted;
-  - oversized CSV exports were cut silently;
-  - network errors signed the user out;
-  - late API responses could overwrite newer ones.
-- **Mistakes in its own work, caught while testing**:
-  1. **The balance preview used the wrong year.** A January 2027 request was subtracted from the 2026 balance.
-  2. **Sign-out redirected the next user to the previous user's page.**
-  3. **A test that proved nothing.** The first pagination test passed even without the fix, because PostgreSQL happened to return a stable order. It now checks the tie-breaking order, and it fails without the fix.
-  4. **A flaky test.** A router-guard test timed out once on a cold run, because the first navigation compiled every page.
-  5. **A phone tap target.** Only the thin strip of dots in a month-view day responded to a tap. Found during the final browser check.
-  6. **A wrong diagnosis.** It called `import { cn } from 'cn'` in the shadcn-vue components a generator bug; `cn` is a real package.
-  7. **Dependency versions.** `npm install` pulled TypeScript 7, which the framework does not target. The backend is pinned to 5.x.
+### Example of correcting an AI recommendation
 
-## Git history
+During the review, the AI suggested introducing a maximum vacation duration of 60 days to prevent excessively large date ranges from blocking the server.
 
-The history follows the real stages of the work:
+I challenged this approach because the assignment did not define such a business restriction. Instead, I requested an efficient calculation of working days without iterating over every date in the range.
 
-1. **Initial implementation**: six commits. The plan, the backend, its tests, the frontend, fixes from browser testing, then the README.
-2. **Review and targeted improvements**: backend (date calculation, database integrity, authentication and validation, types, permissions, started requests), then frontend (types and session, async and error handling, UI and accessibility, tests).
-3. **Tooling and formatting**: lint, format, Node version and CI, with the Prettier reformat in its own formatting-only commit.
-4. **Docs and final verification.**
-
-The improvement round was made as about forty small commits. Before submission they were grouped into the commits above, by area. The resulting code is identical, and the author dates are those of the original work. The commits were made with Claude Code, as described in the section above. Its `Co-Authored-By` lines were removed from the messages, and this README is where AI use is disclosed.
+The resulting implementation calculates working days in constant time while preserving the original business requirements.
