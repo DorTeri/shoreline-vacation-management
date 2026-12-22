@@ -6,6 +6,7 @@ import {
 	isWeekend,
 	todayIn,
 	workingDays,
+	workingDaysByMonth,
 	workingDaysByYear,
 } from "../../src/domain/dates";
 
@@ -41,6 +42,19 @@ describe("dates", () => {
 		const byYear = workingDaysByYear("2027-12-27", "2028-01-07");
 		expect(byYear.get(2027)).toBe(5);
 		expect(byYear.get(2028)).toBe(5);
+	});
+
+	it("splits working days by month, and keeps only the asked year", () => {
+		// Thu 29 Apr to Tue 4 May 2027: 2 days in April, 2 in May (1 and 2 May are a weekend).
+		const spring = workingDaysByMonth("2027-04-29", "2027-05-04", 2027);
+		expect(spring).toHaveLength(12);
+		expect(spring[3]).toBe(2);
+		expect(spring[4]).toBe(2);
+		expect(spring.reduce((a, b) => a + b, 0)).toBe(4);
+		// Across New Year: only December counts for 2027, only January for 2028.
+		expect(workingDaysByMonth("2027-12-30", "2028-01-04", 2027)[11]).toBe(2);
+		expect(workingDaysByMonth("2027-12-30", "2028-01-04", 2028)[0]).toBe(2);
+		expect(workingDaysByMonth("2027-12-30", "2028-01-04", 2026).every((d) => d === 0)).toBe(true);
 	});
 
 	it("counts working days like a day-by-day count, for every start weekday and length", () => {

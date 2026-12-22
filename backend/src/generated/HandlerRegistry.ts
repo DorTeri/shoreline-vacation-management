@@ -8,6 +8,7 @@ import * as __cef_handlers_employees from "../handlers/employees";
 import * as __cef_handlers_health from "../handlers/health";
 import * as __cef_handlers_notifications from "../handlers/notifications";
 import * as __cef_handlers_requests from "../handlers/requests";
+import * as __cef_handlers_stats from "../handlers/stats";
 import * as __cef_handlers_users from "../handlers/users";
 
 export class HandlerRegistry {
@@ -48,6 +49,8 @@ export class HandlerRegistry {
 			"handlers/requests#parseUpdate": __cef_handlers_requests.parseUpdate,
 			"handlers/requests#rejectRequest": __cef_handlers_requests.rejectRequest,
 			"handlers/requests#updateRequest": __cef_handlers_requests.updateRequest,
+			"handlers/stats#getOverview": __cef_handlers_stats.getOverview,
+			"handlers/stats#parseOverviewQuery": __cef_handlers_stats.parseOverviewQuery,
 			"handlers/users#getMyBalance": __cef_handlers_users.getMyBalance,
 			"handlers/users#listUsers": __cef_handlers_users.listUsers,
 			"handlers/users#parseBalanceQuery": __cef_handlers_users.parseBalanceQuery,

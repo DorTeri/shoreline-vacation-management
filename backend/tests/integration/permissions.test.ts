@@ -34,6 +34,7 @@ describe("Role permissions", () => {
 		["GET", "/requests/:id/conflicts", undefined],
 		["GET", "/requests/export", undefined],
 		["GET", "/users", undefined],
+		["GET", "/stats/overview", undefined],
 	])("forbids a requester to %s %s, even on their own request", async (method, path, body) => {
 		const res = await call(method, path.replace(":id", request.id), { token: owner.token, body });
 		expect(res.status).toBe(403);

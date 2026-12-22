@@ -299,6 +299,20 @@ paths:
       responses:
         '200': { description: Calendar entries }
 
+  # ---------------- Overview ----------------
+  /stats/overview:
+    get:
+      tags: [Overview]
+      summary: Team numbers for one year (review queue, who is off today, days per month, allowance per person)
+      x-auth: VALIDATOR
+      x-handler: handlers/stats#getOverview
+      x-inputParser: handlers/stats#parseOverviewQuery
+      parameters:
+        - { in: query, name: year, schema: { type: integer } }
+      responses:
+        '200': { description: Overview }
+        '400': { description: Invalid year }
+
   # ---------------- Users ----------------
   /users:
     get:

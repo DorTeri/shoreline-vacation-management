@@ -77,6 +77,22 @@ export function workingDaysByYear(start: IsoDate, end: IsoDate): Map<number, num
 	return result;
 }
 
+/**
+ * Working days of the range that fall in each month of `year` (index 0 = January), for the monthly
+ * chart of the validator overview. A range crossing a month or year boundary is split, never double counted.
+ */
+export function workingDaysByMonth(start: IsoDate, end: IsoDate, year: number): number[] {
+	const result: number[] = [];
+	for (let month = 1; month <= 12; month++) {
+		const first = `${year}-${String(month).padStart(2, "0")}-01`;
+		const next = month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, "0")}-01`;
+		const from = maxDate(start, first);
+		const to = minDate(end, addDays(next, -1));
+		result.push(from <= to ? workingDays(from, to) : 0);
+	}
+	return result;
+}
+
 function maxDate(a: IsoDate, b: IsoDate): IsoDate {
 	return a > b ? a : b;
 }
