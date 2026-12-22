@@ -1,7 +1,8 @@
 # Architecture & Plan
 
 This document was written **before** any code: it records the questions the brief leaves open,
-the answers chosen, and the architecture that follows from them.
+the answers chosen, and the architecture that follows from them. It has been kept up to date since;
+section 7 lists what changed after the first version, and why.
 
 ## 1. Open questions and the decisions taken
 
@@ -13,7 +14,7 @@ the answers chosen, and the architecture that follows from them.
 | 4 | "No requests in the past": relative to what? | `startDate >= today`, where *today* is computed in `APP_TIMEZONE` (default `Europe/Paris`). Starting today is allowed. | Dates are calendar dates (no time); "today" must not depend on the server's UTC offset. |
 | 5 | What does "cancel" do? | Soft cancel: status becomes `CANCELLED`, row kept. | Keeps the audit trail; frees the dates. |
 | 6 | Can an edit move a request into the past / onto another request? | No: edits re-run every creation rule (excluding the request itself from the overlap check). | Otherwise rule 2/3 could be bypassed by editing. |
-| 7 | Can a decided request be re-decided? | No. Approve/Reject only from `PENDING`, done with a conditional `UPDATE … WHERE status='PENDING'`. | Two validators acting at once must not both win (409 for the loser). |
+| 7 | Can a decided request be re-decided? | No. Approve/Reject only from `PENDING`. The review locks the request row (`SELECT … FOR UPDATE`) and re-checks the status. | Two validators acting at once must not both win (409 for the loser). |
 | 8 | Can validators submit requests? | No, roles are exclusive. | Keeps the role model as specified. |
 | 9 | Can a requester read others' requests? | Not by id (404, no existence leak). They *do* see the team in the calendar, as required. | Least privilege. |
 | 10 | Number of days? | Two numbers: calendar days (inclusive) and **working days** (Mon–Fri). Balance uses working days. | Weekends don't consume allowance. Public holidays are a known limitation. |
@@ -58,21 +59,24 @@ notifications) are decoupled with **domain events** published inside the same DB
 failed notification write rolls back the whole operation.
 
 **Business rules** live in `domain/vacationRules.ts` as pure functions (`assertValidRange`,
-`assertNotInPast`, `assertEditable`, `assertRejectionComment`, `assertWithinBalance`), and are called by the
+`assertNotInPast`, `assertNotStarted`, `assertEditableByOwner`, `assertRejectionComment`, `assertWithinBalance`,
+plus the role checks `assertCanSubmit`, `assertCanReview`, `assertCanSeeTeamRequests`), and are called by the
 service. Overlap is checked by the service (query) **and** the DB constraint (mapped to the same 409).
 
 ### Data model
 
-- `users`: id (uuid), email (unique), full_name, password_hash (bcrypt), role (`REQUESTER|VALIDATOR`), annual_allowance (int, default 25), created_at.
+- `users`: id (uuid), email (unique ignoring case: index on `lower(email)`), full_name, password_hash (bcrypt), role (`REQUESTER|VALIDATOR`), annual_allowance (int, default 25), created_at.
 - `vacation_requests`: id, user_id → users, start_date (date), end_date (date), reason (nullable), status, reviewer_id (nullable), review_comment (nullable), reviewed_at, created_at, updated_at.
-  `CHECK (end_date >= start_date)`, `EXCLUDE USING gist (user_id WITH =, daterange(start_date, end_date, '[]') WITH &&) WHERE (status IN ('PENDING','APPROVED'))`, indexes on (status), (user_id), (start_date, end_date).
-- `request_history`: id, request_id, actor_id, action, from_status, to_status, comment, created_at.
-- `notifications`: id, user_id, type, message, request_id, read_at, created_at.
+  `CHECK (end_date >= start_date)`, `EXCLUDE USING gist (user_id WITH =, daterange(start_date, end_date, '[]') WITH &&) WHERE (status IN ('PENDING','APPROVED'))`, a `CHECK` that a rejection has a comment, btree indexes on (status), (user_id), (start_date, end_date).
+  `created_at` / `updated_at` default to `clock_timestamp()`.
+- `request_history`: id, request_id, actor_id, action, from_status, to_status, comment, created_at. `CHECK`s keep action and statuses to the known values.
+- `notifications`: id, user_id, type, message, request_id, read_at, created_at. `CHECK` on type.
 
 ### API (all under the backend root; frontend calls it through `/api`)
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
+| GET | /health | public | Liveness + database check (200 or 503) |
 | POST | /auth/login | public | Email + password → JWT + user |
 | GET | /auth/me | authenticated | Current user |
 | GET | /me/balance | REQUESTER | Allowance / used / pending / remaining (feature) |
@@ -101,9 +105,10 @@ Vue 3 + Vite + TypeScript, Vue Router, Pinia, Axios, shadcn-vue (Tailwind v4).
 ```
 src/
   api/          axios instance (token + 401 interceptor) and one module per resource
-  types/        API DTO types (mirrors backend DTOs)
+  types/        API DTO types and enum constants (mirror backend DTOs)
   stores/       auth, notifications
-  composables/  calendar grid builder, formatting
+  composables/  useAsyncData (loading / error / stale responses), useDeepLinkDialog
+  lib/          pure helpers: calendar grid, dates, URL query parsing, form validation, status styles
   router/       routes with meta { roles }, global guard: nothing reachable without login
   layouts/      AppLayout (nav by role, notification bell, user menu)
   views/        Login, MyRequests, Review (validator), Calendar, Forbidden/NotFound
@@ -125,9 +130,10 @@ Clicking an entry opens a details dialog; validators get Approve / Reject button
 ## 5. Tests
 
 - **Unit** (no DB): every business rule, date maths (working days, year split), balance.
-- **Integration** (real Postgres DB `vacation_test`, through the real CEF handler): rules 1–6 end-to-end,
-  auth (401/403), concurrent approval (409), DB exclusion constraint, route policy completeness, calendar range.
-- **Frontend unit**: calendar grid builder.
+- **Integration** (real Postgres DB `vacation_management_test`, through the real CEF handler, on a fixed clock):
+  rules 1–6 end-to-end, auth (401/403, deleted user, bad claims), permissions per role, concurrent approval (409),
+  DB constraints, unknown fields, date bounds, pagination order, export limit, calendar range.
+- **Frontend**: router guard, auth store, form rules, URL query parsing, `useAsyncData`, review actions, calendar grid.
 
 ## 6. Self-review of this plan (risks checked before coding)
 
@@ -137,3 +143,30 @@ Clicking an entry opens a details dialog; validators get Approve / Reject button
 - *esbuild drops decorator metadata* → explicit column types in every entity.
 - *root.yaml discovery uses `process.argv[1]`* → dispatcher passes the yaml path explicitly on cold start, so tests and bundles behave the same.
 - *Timezone drift on `date` columns* → `date` columns are kept as `YYYY-MM-DD` strings end-to-end, never `Date` objects.
+
+## 7. Changes after the first version
+
+Made after a review of the finished app; each is one commit.
+
+- **Working days in constant time.** Counting day by day made a request spanning centuries take seconds. It is now
+  full weeks × 5 plus at most six days. Dates must fall between 2000 and 2099. That is a technical input bound,
+  not a vacation length limit.
+- **The user behind a token is loaded on each call.** A deleted user's token is refused, and the role comes from
+  the database. Token claims are validated with zod.
+- **Strict request bodies.** Unknown fields are a 400. Emails are trimmed and lowercased, and unique ignoring case.
+- **Stable pagination.** Lists sort by a unique tie-breaker (`id`), so pages never repeat or skip rows.
+- **CSV export is refused above 5,000 rows** (`422 EXPORT_TOO_LARGE`) instead of being cut silently, and it
+  goes through the framework's `Response` so CORS headers apply.
+- **Roles are checked in every service use case**, not only by the route policy.
+- **Pending requests that have started** can be cancelled by their owner but not edited. Validators can still
+  decide them.
+- **The overlap query is shared** (`database/queries.ts`) by the overlap rule, balance, calendar and conflicts.
+  The GiST range index was replaced by a btree on `(start_date, end_date)`, which matches those queries.
+  The exclusion constraint keeps its own GiST index.
+- **Typed constants** for error codes, event types, roles, statuses, history actions and notification types,
+  and no unsafe casts in the application code.
+- **`GET /health`**, ESLint, Prettier, EditorConfig, `.nvmrc` and a GitHub Actions workflow (PostgreSQL that ships
+  with the runner, no Docker).
+- **Frontend**: loading, error and empty states with Retry everywhere data is loaded; stale responses ignored;
+  network errors no longer sign the user out; invalid URL parameters fall back to defaults; an accessible
+  dialog to confirm cancellation; mobile layouts; demo accounts left out of production builds.
