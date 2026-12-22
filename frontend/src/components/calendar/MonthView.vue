@@ -38,7 +38,7 @@ watch(
           :key="day.date"
           :class="
             cn(
-              'min-h-14 space-y-1 border-r p-1 last:border-r-0 sm:min-h-28 sm:p-1.5',
+              'relative min-h-14 space-y-1 border-r p-1 last:border-r-0 sm:min-h-28 sm:p-1.5',
               !day.inMonth && 'bg-muted/40 text-muted-foreground',
               day.isWeekend && day.inMonth && 'bg-muted/20',
             )
@@ -65,12 +65,12 @@ watch(
             </span>
           </div>
 
-          <!-- Phones -->
+          <!-- Phones: the ::after stretches the tap target over the whole cell, day number included -->
           <button
             type="button"
             :class="
               cn(
-                'flex min-h-5 w-full flex-wrap content-start gap-1 rounded sm:hidden',
+                'flex min-h-5 w-full flex-wrap content-start gap-1 rounded after:absolute after:inset-0 sm:hidden',
                 selectedDate === day.date && 'ring-2 ring-primary/60',
               )
             "
