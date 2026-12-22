@@ -7,7 +7,8 @@ export class UserEntity {
 	@PrimaryGeneratedColumn("uuid")
 	id!: string;
 
-	@Column({ type: "varchar", length: 255, unique: true })
+	/** Stored lower-case; unique case-insensitively (index uq_users_email_lower). */
+	@Column({ type: "varchar", length: 255 })
 	email!: string;
 
 	@Column({ name: "full_name", type: "varchar", length: 120 })

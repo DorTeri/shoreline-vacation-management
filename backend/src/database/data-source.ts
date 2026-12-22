@@ -4,6 +4,7 @@ import { DataSource } from "typeorm";
 import { Env, getEnv } from "../config/env";
 import { NotificationEntity, RequestHistoryEntity, UserEntity, VacationRequestEntity } from "./entities";
 import { InitialSchema1766400000000 } from "./migrations/1766400000000-InitialSchema";
+import { HardenSchema1766500000000 } from "./migrations/1766500000000-HardenSchema";
 
 // Keep Postgres `date` (OID 1082) as 'YYYY-MM-DD' instead of a JS Date shifted by the local time zone.
 types.setTypeParser(1082, (value: string) => value);
@@ -18,7 +19,7 @@ export function createDataSource(env: Env = getEnv()): DataSource {
 		database: env.DB_NAME,
 		entities: [UserEntity, VacationRequestEntity, RequestHistoryEntity, NotificationEntity],
 		// Classes, not globs: works the same under tsx, vitest and the esbuild bundle.
-		migrations: [InitialSchema1766400000000],
+		migrations: [InitialSchema1766400000000, HardenSchema1766500000000],
 		synchronize: false,
 		logging: env.DB_LOGGING,
 	});

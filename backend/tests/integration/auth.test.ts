@@ -19,6 +19,11 @@ describe("Authentication", () => {
 		expect(me.body.email).toBe(user.email);
 	});
 
+	it("keeps emails unique regardless of case (database index)", async () => {
+		await createRequester({ email: "same@test.io" });
+		await expect(createRequester({ email: "SAME@test.io" })).rejects.toThrow(/uq_users_email_lower/);
+	});
+
 	it("gives the same 401 for a wrong password and an unknown email", async () => {
 		const { user } = await createRequester();
 		const wrong = await call("POST", "/auth/login", { body: { email: user.email, password: "nope" } });

@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { getDataSource } from "../../src/database/data-source";
+import { VacationRequestEntity } from "../../src/database/entities";
 import { RequestStatus } from "../../src/domain/enums";
 import { call } from "../support/api";
 import { createRequester, createValidator, day, insertRequest, resetDatabase, TestUser } from "../support/fixtures";
@@ -36,6 +38,29 @@ describe("Validator list, export and calendar", () => {
 		});
 		expect(bobPending.body.total).toBe(1);
 		expect(bobPending.body.items[0].user.fullName).toBe("Bob B");
+	});
+
+	it("pages without duplicates or gaps when rows share a creation timestamp", async () => {
+		const ds = await getDataSource();
+		// Twelve rows with the very same created_at: the worst case for ordering.
+		const createdAt = new Date("2026-06-01T10:00:00Z");
+		const repo = ds.getRepository(VacationRequestEntity);
+		for (let i = 0; i < 12; i++) {
+			await repo.insert({ userId: bob.user.id, startDate: day(40 + i * 2), endDate: day(40 + i * 2), status: RequestStatus.PENDING, createdAt });
+		}
+
+		const seen: string[] = [];
+		for (let page = 1; page <= 5; page++) {
+			const res = await call("GET", "/requests", { token: validator.token, query: { pageSize: "4", page: String(page) } });
+			seen.push(...res.body.items.map((r: { id: string }) => r.id));
+		}
+		expect(seen).toHaveLength(17);
+		expect(new Set(seen).size).toBe(17);
+		// The 12 tied rows come back in a defined order (id descending), not whatever the planner picks.
+		const tied = await ds.getRepository(VacationRequestEntity).find({ where: { userId: bob.user.id, status: RequestStatus.PENDING } });
+		const tiedIds = new Set(tied.filter((r) => r.startDate >= day(40)).map((r) => r.id));
+		const tiedInListOrder = seen.filter((id) => tiedIds.has(id));
+		expect(tiedInListOrder).toEqual([...tiedInListOrder].sort().reverse());
 	});
 
 	it("validates list query parameters", async () => {

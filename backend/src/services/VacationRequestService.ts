@@ -94,7 +94,7 @@ export class VacationRequestService {
 		return this.ds.getRepository(VacationRequestEntity).find({
 			where: { userId: actor.id, ...(query.status ? { status: query.status } : {}) },
 			relations: { user: true, reviewer: true },
-			order: { startDate: "DESC", createdAt: "DESC" },
+			order: { startDate: "DESC", createdAt: "DESC", id: "DESC" },
 		});
 	}
 
@@ -115,7 +115,8 @@ export class VacationRequestService {
 		const [items, total] = await this.ds.getRepository(VacationRequestEntity).findAndCount({
 			where: this.filtersToWhere(query),
 			relations: { user: true, reviewer: true },
-			order: { createdAt: "DESC" },
+			// `id` breaks ties: rows created in one transaction share a timestamp, and pages must not overlap.
+			order: { createdAt: "DESC", id: "DESC" },
 			skip: (query.page - 1) * query.pageSize,
 			take: query.pageSize,
 		});
@@ -127,7 +128,7 @@ export class VacationRequestService {
 		return this.ds.getRepository(VacationRequestEntity).find({
 			where: this.filtersToWhere(filters),
 			relations: { user: true, reviewer: true },
-			order: { startDate: "ASC" },
+			order: { startDate: "ASC", id: "ASC" },
 			take: EXPORT_LIMIT,
 		});
 	}

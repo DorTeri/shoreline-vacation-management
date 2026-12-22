@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDataSource } from "../../src/database/data-source";
 import { VacationRequestEntity } from "../../src/database/entities";
+import { translateDatabaseError } from "../../src/database/pgErrors";
 import { RequestStatus } from "../../src/domain/enums";
 import { call } from "../support/api";
 import { createRequester, createValidator, day, insertRequest, resetDatabase, today, TestUser } from "../support/fixtures";
@@ -170,6 +171,16 @@ describe("Business rules (through the API)", () => {
 				reviewer: { id: validator.user.id },
 			});
 			expect((await submit(alice, day(5), day(6))).status).toBe(201);
+		});
+
+		it("is also guaranteed by the database, and the constraint maps to the same API error", async () => {
+			const request = await insertRequest(alice.user.id, day(5), day(6));
+			const ds = await getDataSource();
+			const failure = await ds
+				.query(`UPDATE vacation_requests SET status = 'REJECTED', review_comment = '  ' WHERE id = $1`, [request.id])
+				.catch((error: unknown) => error);
+			const translated = translateDatabaseError(failure);
+			expect(translated).toMatchObject({ code: "REJECTION_COMMENT_REQUIRED", status: 422 });
 		});
 
 		it("approval does not need a comment", async () => {
