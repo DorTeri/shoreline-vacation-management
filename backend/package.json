@@ -1,0 +1,47 @@
+{
+  "name": "vacation-management-backend",
+  "version": "1.0.0",
+  "description": "Vacation Management API (Common Event Framework + TypeORM + PostgreSQL)",
+  "scripts": {
+    "dev": "tsx watch src/index.ts --local 3000",
+    "start": "tsx src/index.ts --local 3000",
+    "codegen": "cef-gen-handlers",
+    "build": "cef-build",
+    "build:full": "cef-build --full",
+    "typecheck": "tsc --noEmit",
+    "db:create": "tsx src/database/scripts/createDatabase.ts",
+    "db:migrate": "tsx src/database/scripts/migrate.ts",
+    "db:migrate:revert": "tsx src/database/scripts/migrate.ts --revert",
+    "db:seed": "tsx src/database/scripts/seed.ts",
+    "db:setup": "npm run db:create && npm run db:migrate && npm run db:seed",
+    "test": "vitest run",
+    "test:unit": "vitest run tests/unit",
+    "test:watch": "vitest"
+  },
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "commoneventframework": "^1.0.21",
+    "js-yaml": "^5.6.1",
+    "jsonwebtoken": "^9.0.3",
+    "pg": "^8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "typeorm": "^1.1.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.166",
+    "@types/js-yaml": "^4.0.9",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=20.19"
+  }
+}

@@ -1,0 +1,277 @@
+openapi: 3.0.3
+info:
+  title: Vacation Management API
+  version: 1.0.0
+  description: |
+    Built on the Common Event Framework. Every route declares:
+      - `x-handler`     the handler (`file#export`)
+      - `x-inputParser` the DTO parser/validator (optional)
+      - `x-auth`        who may call it: `public`, `authenticated` (default) or a role / list of roles.
+    Specific paths are declared before parameterised ones: the framework matches in declaration order.
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    VacationRequestInput:
+      type: object
+      required: [startDate, endDate]
+      properties:
+        startDate: { type: string, format: date, example: "2027-01-11" }
+        endDate: { type: string, format: date, example: "2027-01-15" }
+        reason: { type: string, maxLength: 500, nullable: true }
+    ReviewInput:
+      type: object
+      properties:
+        comment: { type: string, maxLength: 500, description: Required to reject }
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string, example: OVERLAPPING_REQUEST }
+            message: { type: string }
+            details: { type: object }
+security:
+  - bearerAuth: []
+
+paths:
+  # ---------------- Auth ----------------
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in with email + password, returns a JWT
+      x-auth: public
+      x-handler: handlers/auth#login
+      x-inputParser: handlers/auth#parseLogin
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, example: alice@example.com }
+                password: { type: string, example: Password123! }
+      responses:
+        '200': { description: Token and user }
+        '401': { description: Invalid credentials }
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Current user
+      x-auth: authenticated
+      x-handler: handlers/auth#me
+      responses:
+        '200': { description: User }
+
+  /me/balance:
+    get:
+      tags: [Balance]
+      summary: My leave balance (working days) for a year
+      x-auth: REQUESTER
+      x-handler: handlers/users#getMyBalance
+      x-inputParser: handlers/users#parseBalanceQuery
+      parameters:
+        - { in: query, name: year, schema: { type: integer } }
+      responses:
+        '200': { description: Balance }
+
+  # ---------------- Vacation requests ----------------
+  /requests/mine:
+    get:
+      tags: [Requests]
+      summary: My requests
+      x-auth: REQUESTER
+      x-handler: handlers/requests#listMyRequests
+      x-inputParser: handlers/requests#parseMyRequestsQuery
+      parameters:
+        - { in: query, name: status, schema: { type: string, enum: [PENDING, APPROVED, REJECTED, CANCELLED] } }
+      responses:
+        '200': { description: List of my requests }
+
+  /requests/export:
+    get:
+      tags: [Requests]
+      summary: CSV export of all requests (same filters as the list)
+      x-auth: VALIDATOR
+      x-handler: handlers/requests#exportRequests
+      x-inputParser: handlers/requests#parseExportQuery
+      parameters:
+        - { in: query, name: status, schema: { type: string } }
+        - { in: query, name: userId, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: CSV file
+          content:
+            text/csv: {}
+
+  /requests:
+    post:
+      tags: [Requests]
+      summary: Submit a vacation request
+      x-auth: REQUESTER
+      x-handler: handlers/requests#createRequest
+      x-inputParser: handlers/requests#parseCreate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VacationRequestInput' }
+      responses:
+        '201': { description: Created }
+        '400': { description: Invalid input }
+        '409': { description: Overlaps another request }
+        '422': { description: Business rule broken (past, end before start, balance) }
+    get:
+      tags: [Requests]
+      summary: All requests, filtered and paginated
+      x-auth: VALIDATOR
+      x-handler: handlers/requests#listRequests
+      x-inputParser: handlers/requests#parseListQuery
+      parameters:
+        - { in: query, name: status, schema: { type: string } }
+        - { in: query, name: userId, schema: { type: string, format: uuid } }
+        - { in: query, name: page, schema: { type: integer, default: 1 } }
+        - { in: query, name: pageSize, schema: { type: integer, default: 10, maximum: 100 } }
+      responses:
+        '200': { description: Page of requests }
+
+  /requests/:id:
+    get:
+      tags: [Requests]
+      summary: Request detail with its history (owner or validator)
+      x-auth: authenticated
+      x-handler: handlers/requests#getRequest
+      x-inputParser: handlers/requests#parseIdOnly
+      responses:
+        '200': { description: Request + history }
+        '404': { description: Not found (or not yours) }
+    put:
+      tags: [Requests]
+      summary: Edit my pending request
+      x-auth: REQUESTER
+      x-handler: handlers/requests#updateRequest
+      x-inputParser: handlers/requests#parseUpdate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VacationRequestInput' }
+      responses:
+        '200': { description: Updated }
+        '409': { description: Not pending, or overlaps }
+
+  /requests/:id/cancel:
+    post:
+      tags: [Requests]
+      summary: Cancel my pending request
+      x-auth: REQUESTER
+      x-handler: handlers/requests#cancelRequest
+      x-inputParser: handlers/requests#parseIdOnly
+      responses:
+        '200': { description: Cancelled }
+        '409': { description: Not pending }
+
+  /requests/:id/approve:
+    post:
+      tags: [Review]
+      summary: Approve a pending request (comment optional)
+      x-auth: VALIDATOR
+      x-handler: handlers/requests#approveRequest
+      x-inputParser: handlers/requests#parseReview
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReviewInput' }
+      responses:
+        '200': { description: Approved }
+        '409': { description: Already reviewed }
+
+  /requests/:id/reject:
+    post:
+      tags: [Review]
+      summary: Reject a pending request (comment required)
+      x-auth: VALIDATOR
+      x-handler: handlers/requests#rejectRequest
+      x-inputParser: handlers/requests#parseReview
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReviewInput' }
+      responses:
+        '200': { description: Rejected }
+        '422': { description: Comment missing }
+
+  /requests/:id/conflicts:
+    get:
+      tags: [Review]
+      summary: Teammates off during the same dates
+      x-auth: VALIDATOR
+      x-handler: handlers/requests#listConflicts
+      x-inputParser: handlers/requests#parseIdOnly
+      responses:
+        '200': { description: Overlapping requests of other users }
+
+  # ---------------- Calendar ----------------
+  /calendar:
+    get:
+      tags: [Calendar]
+      summary: Pending + approved vacations overlapping [from, to] (max 93 days)
+      x-auth: authenticated
+      x-handler: handlers/calendar#getCalendar
+      x-inputParser: handlers/calendar#parseCalendarQuery
+      parameters:
+        - { in: query, name: from, required: true, schema: { type: string, format: date } }
+        - { in: query, name: to, required: true, schema: { type: string, format: date } }
+      responses:
+        '200': { description: Calendar entries }
+
+  # ---------------- Users ----------------
+  /users:
+    get:
+      tags: [Users]
+      summary: Users (for the validator's filter)
+      x-auth: VALIDATOR
+      x-handler: handlers/users#listUsers
+      x-inputParser: handlers/users#parseUsersQuery
+      parameters:
+        - { in: query, name: role, schema: { type: string, enum: [REQUESTER, VALIDATOR] } }
+      responses:
+        '200': { description: Users }
+
+  # ---------------- Notifications ----------------
+  /notifications/read-all:
+    post:
+      tags: [Notifications]
+      summary: Mark all my notifications as read
+      x-auth: authenticated
+      x-handler: handlers/notifications#markAllNotificationsRead
+      responses:
+        '200': { description: OK }
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: My latest notifications and unread count
+      x-auth: authenticated
+      x-handler: handlers/notifications#listNotifications
+      responses:
+        '200': { description: Notifications }
+
+  /notifications/:id/read:
+    post:
+      tags: [Notifications]
+      summary: Mark one notification as read
+      x-auth: authenticated
+      x-handler: handlers/notifications#markNotificationRead
+      x-inputParser: handlers/notifications#parseNotificationId
+      responses:
+        '200': { description: OK }

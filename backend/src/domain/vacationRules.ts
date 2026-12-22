@@ -1,0 +1,106 @@
+import { calendarDays, IsoDate, workingDaysByYear } from "./dates";
+import { RequestStatus, Role } from "./enums";
+import { BusinessRuleError, ConflictError, ForbiddenError } from "./errors";
+
+/**
+ * The business rules, as pure functions. Services gather the facts (today, existing requests,
+ * balance) and call these; tests can exercise every rule without a database.
+ */
+
+/** Rule 1: end date on or after start date (a one-day vacation is allowed). */
+export function assertValidRange(startDate: IsoDate, endDate: IsoDate): void {
+	if (endDate < startDate) {
+		throw new BusinessRuleError("END_BEFORE_START", "The end date must be on or after the start date.");
+	}
+}
+
+/** Rule 3: no requests in the past. Starting today is allowed. */
+export function assertNotInPast(startDate: IsoDate, today: IsoDate): void {
+	if (startDate < today) {
+		throw new BusinessRuleError("START_IN_PAST", "A vacation cannot start in the past.", { today });
+	}
+}
+
+export interface DateRange {
+	id?: string;
+	startDate: IsoDate;
+	endDate: IsoDate;
+}
+
+/** Rule 2: no overlapping requests for the same user. `existing` = that user's blocking requests that overlap. */
+export function assertNoOverlap(existing: DateRange[]): void {
+	if (existing.length > 0) {
+		const first = existing[0];
+		throw new ConflictError(
+			"OVERLAPPING_REQUEST",
+			`These dates overlap your request from ${first.startDate} to ${first.endDate}.`,
+			{ conflicts: existing.map(({ id, startDate, endDate }) => ({ id, startDate, endDate })) },
+		);
+	}
+}
+
+/** Rule 4: only pending requests can be edited or cancelled by their owner. */
+export function assertEditableByOwner(status: RequestStatus): void {
+	if (status !== RequestStatus.PENDING) {
+		throw new ConflictError("NOT_PENDING", `Only pending requests can be changed; this one is ${status.toLowerCase()}.`);
+	}
+}
+
+/** A request can be reviewed only once, while pending. */
+export function assertReviewable(status: RequestStatus): void {
+	if (status !== RequestStatus.PENDING) {
+		throw new ConflictError("NOT_PENDING", `This request has already been ${status.toLowerCase()}.`);
+	}
+}
+
+/** Rule 5: a rejection needs a comment. Returns the trimmed comment. */
+export function assertRejectionComment(comment: string | null | undefined): string {
+	const trimmed = comment?.trim();
+	if (!trimmed) {
+		throw new BusinessRuleError("REJECTION_COMMENT_REQUIRED", "A comment is required to reject a request.");
+	}
+	return trimmed;
+}
+
+/** Rule 6: only validators approve or reject. */
+export function assertCanReview(role: Role): void {
+	if (role !== Role.VALIDATOR) {
+		throw new ForbiddenError("Only validators can approve or reject requests.");
+	}
+}
+
+/** Feature "leave balance": the request must fit in the yearly allowance of working days. */
+export function assertWithinBalance(input: {
+	allowance: number;
+	startDate: IsoDate;
+	endDate: IsoDate;
+	/** Working days already taken by the user's other pending/approved requests, per year. */
+	usedByYear: Map<number, number>;
+}): void {
+	for (const [year, requested] of workingDaysByYear(input.startDate, input.endDate)) {
+		const used = input.usedByYear.get(year) ?? 0;
+		const remaining = Math.max(input.allowance - used, 0);
+		if (requested > remaining) {
+			throw new BusinessRuleError(
+				"INSUFFICIENT_BALANCE",
+				`This request needs ${requested} working day(s) in ${year}, but only ${remaining} remain.`,
+				{ year, requested, remaining, allowance: input.allowance },
+			);
+		}
+	}
+}
+
+/** Rules checked on every create and edit, in a fixed order so the first broken rule is reported. */
+export function assertValidNewDates(startDate: IsoDate, endDate: IsoDate, today: IsoDate): void {
+	assertValidRange(startDate, endDate);
+	assertNotInPast(startDate, today);
+}
+
+export const MAX_CALENDAR_RANGE_DAYS = 93;
+
+export function assertCalendarRange(from: IsoDate, to: IsoDate): void {
+	assertValidRange(from, to);
+	if (calendarDays(from, to) > MAX_CALENDAR_RANGE_DAYS) {
+		throw new BusinessRuleError("RANGE_TOO_LARGE", `The calendar range cannot exceed ${MAX_CALENDAR_RANGE_DAYS} days.`);
+	}
+}

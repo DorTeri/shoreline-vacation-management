@@ -1,0 +1,127 @@
+import { z } from "zod";
+import { RequestHistoryEntity, UserEntity, VacationRequestEntity } from "../database/entities";
+import { calendarDays, IsoDate, workingDays } from "../domain/dates";
+import { HistoryAction, REQUEST_STATUSES, RequestStatus } from "../domain/enums";
+import { isoDateSchema, optionalTextSchema, uuidSchema } from "./validation";
+
+// ---------- Request DTOs (input) ----------
+
+/** Create and edit share one shape. Date *rules* (order, past, overlap) live in the domain, not here. */
+export const vacationRequestInputSchema = z.object({
+	startDate: isoDateSchema,
+	endDate: isoDateSchema,
+	reason: optionalTextSchema(500),
+});
+export type VacationRequestInput = z.output<typeof vacationRequestInputSchema>;
+
+/** The comment is optional here on purpose: "required to reject" is business rule 5, enforced by the domain. */
+export const reviewInputSchema = z.object({ comment: optionalTextSchema(500) });
+export type ReviewInput = z.output<typeof reviewInputSchema>;
+
+export const idParamSchema = z.object({ id: uuidSchema });
+
+export const myRequestsQuerySchema = z.object({ status: z.enum(REQUEST_STATUSES).optional() });
+export type MyRequestsQuery = z.output<typeof myRequestsQuerySchema>;
+
+export const requestFiltersSchema = z.object({
+	status: z.enum(REQUEST_STATUSES).optional(),
+	userId: uuidSchema.optional(),
+});
+export type RequestFilters = z.output<typeof requestFiltersSchema>;
+
+export const listRequestsQuerySchema = requestFiltersSchema.extend({
+	page: z.coerce.number().int().min(1).default(1),
+	pageSize: z.coerce.number().int().min(1).max(100).default(10),
+});
+export type ListRequestsQuery = z.output<typeof listRequestsQuerySchema>;
+
+// ---------- Response DTOs (output) ----------
+
+export interface UserRefDto {
+	id: string;
+	fullName: string;
+	email: string;
+}
+
+export interface VacationRequestDto {
+	id: string;
+	user: UserRefDto | null;
+	startDate: IsoDate;
+	endDate: IsoDate;
+	days: number;
+	workingDays: number;
+	reason: string | null;
+	status: RequestStatus;
+	reviewer: UserRefDto | null;
+	reviewComment: string | null;
+	reviewedAt: string | null;
+	createdAt: string;
+	updatedAt: string;
+}
+
+export interface HistoryEntryDto {
+	id: string;
+	action: HistoryAction;
+	fromStatus: RequestStatus | null;
+	toStatus: RequestStatus;
+	comment: string | null;
+	actor: UserRefDto | null;
+	createdAt: string;
+}
+
+export interface VacationRequestDetailDto extends VacationRequestDto {
+	history: HistoryEntryDto[];
+}
+
+export interface PageDto<T> {
+	items: T[];
+	total: number;
+	page: number;
+	pageSize: number;
+	totalPages: number;
+}
+
+export interface ConflictDto {
+	id: string;
+	user: UserRefDto | null;
+	startDate: IsoDate;
+	endDate: IsoDate;
+	status: RequestStatus;
+}
+
+const toUserRef = (u?: UserEntity | null): UserRefDto | null =>
+	u ? { id: u.id, fullName: u.fullName, email: u.email } : null;
+
+export const toVacationRequestDto = (r: VacationRequestEntity): VacationRequestDto => ({
+	id: r.id,
+	user: toUserRef(r.user),
+	startDate: r.startDate,
+	endDate: r.endDate,
+	days: calendarDays(r.startDate, r.endDate),
+	workingDays: workingDays(r.startDate, r.endDate),
+	reason: r.reason,
+	status: r.status,
+	reviewer: toUserRef(r.reviewer),
+	reviewComment: r.reviewComment,
+	reviewedAt: r.reviewedAt?.toISOString() ?? null,
+	createdAt: r.createdAt.toISOString(),
+	updatedAt: r.updatedAt.toISOString(),
+});
+
+export const toHistoryEntryDto = (h: RequestHistoryEntity): HistoryEntryDto => ({
+	id: h.id,
+	action: h.action,
+	fromStatus: h.fromStatus,
+	toStatus: h.toStatus,
+	comment: h.comment,
+	actor: toUserRef(h.actor),
+	createdAt: h.createdAt.toISOString(),
+});
+
+export const toConflictDto = (r: VacationRequestEntity): ConflictDto => ({
+	id: r.id,
+	user: toUserRef(r.user),
+	startDate: r.startDate,
+	endDate: r.endDate,
+	status: r.status,
+});

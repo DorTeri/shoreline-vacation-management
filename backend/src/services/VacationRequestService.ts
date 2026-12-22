@@ -1,0 +1,253 @@
+import { DataSource, EntityManager, In, LessThanOrEqual, MoreThanOrEqual, Not } from "typeorm";
+import { RequestHistoryEntity, UserEntity, VacationRequestEntity } from "../database/entities";
+import { AuthUser } from "../domain/authUser";
+import { Clock } from "../domain/dates";
+import { BLOCKING_STATUSES, RequestStatus, Role } from "../domain/enums";
+import { ForbiddenError, NotFoundError } from "../domain/errors";
+import {
+	assertCanReview,
+	assertEditableByOwner,
+	assertNoOverlap,
+	assertRejectionComment,
+	assertReviewable,
+	assertValidNewDates,
+	assertWithinBalance,
+} from "../domain/vacationRules";
+import { ListRequestsQuery, MyRequestsQuery, RequestFilters, VacationRequestInput } from "../dto/vacationRequest.dto";
+import { EventBus } from "../events/domainEvents";
+import { BalanceService } from "./BalanceService";
+
+export const EXPORT_LIMIT = 5000;
+
+/**
+ * Vacation request use cases. Each write runs in one transaction that first locks the owner's
+ * user row: two concurrent submissions of the same user are serialized, so the overlap and
+ * balance checks cannot both pass on stale data (the DB exclusion constraint is the last guard).
+ */
+export class VacationRequestService {
+	constructor(
+		private readonly ds: DataSource,
+		private readonly bus: EventBus,
+		private readonly clock: Clock,
+		private readonly balance: BalanceService,
+	) {}
+
+	// ---------- Requester ----------
+
+	async create(actor: AuthUser, input: VacationRequestInput): Promise<VacationRequestEntity> {
+		if (actor.role !== Role.REQUESTER) {
+			throw new ForbiddenError("Only requesters can submit vacation requests.");
+		}
+		assertValidNewDates(input.startDate, input.endDate, this.clock.today());
+
+		const id = await this.ds.transaction(async (m) => {
+			const owner = await this.lockUser(m, actor.id);
+			await this.assertDatesAvailable(m, owner, input);
+
+			const repo = m.getRepository(VacationRequestEntity);
+			const request = await repo.save(
+				repo.create({
+					userId: actor.id,
+					startDate: input.startDate,
+					endDate: input.endDate,
+					reason: input.reason,
+					status: RequestStatus.PENDING,
+				}),
+			);
+			await this.bus.publish({ type: "vacation.submitted", request, actor }, m);
+			return request.id;
+		});
+		return this.getEntity(id);
+	}
+
+	async update(actor: AuthUser, id: string, input: VacationRequestInput): Promise<VacationRequestEntity> {
+		await this.ds.transaction(async (m) => {
+			const owner = await this.lockUser(m, actor.id);
+			const request = await this.findOwned(m, actor, id);
+			assertEditableByOwner(request.status);
+			assertValidNewDates(input.startDate, input.endDate, this.clock.today());
+			await this.assertDatesAvailable(m, owner, input, request.id);
+
+			const previous = { startDate: request.startDate, endDate: request.endDate };
+			request.startDate = input.startDate;
+			request.endDate = input.endDate;
+			request.reason = input.reason;
+			await m.getRepository(VacationRequestEntity).save(request);
+			await this.bus.publish({ type: "vacation.updated", request, actor, previous }, m);
+		});
+		return this.getEntity(id);
+	}
+
+	async cancel(actor: AuthUser, id: string): Promise<VacationRequestEntity> {
+		await this.ds.transaction(async (m) => {
+			await this.lockUser(m, actor.id);
+			const request = await this.findOwned(m, actor, id);
+			assertEditableByOwner(request.status);
+			request.status = RequestStatus.CANCELLED;
+			await m.getRepository(VacationRequestEntity).save(request);
+			await this.bus.publish({ type: "vacation.cancelled", request, actor }, m);
+		});
+		return this.getEntity(id);
+	}
+
+	listMine(actor: AuthUser, query: MyRequestsQuery): Promise<VacationRequestEntity[]> {
+		return this.ds.getRepository(VacationRequestEntity).find({
+			where: { userId: actor.id, ...(query.status ? { status: query.status } : {}) },
+			relations: { user: true, reviewer: true },
+			order: { startDate: "DESC", createdAt: "DESC" },
+		});
+	}
+
+	// ---------- Validator ----------
+
+	approve(actor: AuthUser, id: string, comment: string | null): Promise<VacationRequestEntity> {
+		assertCanReview(actor.role);
+		return this.review(actor, id, RequestStatus.APPROVED, comment?.trim() || null);
+	}
+
+	reject(actor: AuthUser, id: string, comment: string | null): Promise<VacationRequestEntity> {
+		assertCanReview(actor.role);
+		const reason = assertRejectionComment(comment);
+		return this.review(actor, id, RequestStatus.REJECTED, reason);
+	}
+
+	async list(query: ListRequestsQuery): Promise<{ items: VacationRequestEntity[]; total: number }> {
+		const [items, total] = await this.ds.getRepository(VacationRequestEntity).findAndCount({
+			where: this.filtersToWhere(query),
+			relations: { user: true, reviewer: true },
+			order: { createdAt: "DESC" },
+			skip: (query.page - 1) * query.pageSize,
+			take: query.pageSize,
+		});
+		return { items, total };
+	}
+
+	/** Feature "CSV export": same filters as the list, no pagination, capped. */
+	listForExport(filters: RequestFilters): Promise<VacationRequestEntity[]> {
+		return this.ds.getRepository(VacationRequestEntity).find({
+			where: this.filtersToWhere(filters),
+			relations: { user: true, reviewer: true },
+			order: { startDate: "ASC" },
+			take: EXPORT_LIMIT,
+		});
+	}
+
+	/** Feature "team conflicts": colleagues who are off (pending or approved) during the same dates. */
+	async findConflicts(id: string): Promise<VacationRequestEntity[]> {
+		const request = await this.getEntity(id);
+		return this.ds.getRepository(VacationRequestEntity).find({
+			where: {
+				userId: Not(request.userId),
+				status: In([...BLOCKING_STATUSES]),
+				startDate: LessThanOrEqual(request.endDate),
+				endDate: MoreThanOrEqual(request.startDate),
+			},
+			relations: { user: true },
+			order: { startDate: "ASC" },
+		});
+	}
+
+	// ---------- Shared ----------
+
+	/** Owner or validator only. A requester asking for someone else's request gets 404, not 403. */
+	async getDetail(actor: AuthUser, id: string): Promise<{ request: VacationRequestEntity; history: RequestHistoryEntity[] }> {
+		const request = await this.getEntity(id);
+		if (actor.role !== Role.VALIDATOR && request.userId !== actor.id) {
+			throw new NotFoundError("Vacation request");
+		}
+		const history = await this.ds.getRepository(RequestHistoryEntity).find({
+			where: { requestId: id },
+			relations: { actor: true },
+			order: { createdAt: "ASC" },
+		});
+		return { request, history };
+	}
+
+	// ---------- Internals ----------
+
+	private async review(
+		actor: AuthUser,
+		id: string,
+		status: typeof RequestStatus.APPROVED | typeof RequestStatus.REJECTED,
+		comment: string | null,
+	): Promise<VacationRequestEntity> {
+		await this.ds.transaction(async (m) => {
+			// Row lock: if two validators act at once, the second waits, then sees a non-pending request (409).
+			const request = await m
+				.getRepository(VacationRequestEntity)
+				.findOne({ where: { id }, lock: { mode: "pessimistic_write" } });
+			if (!request) throw new NotFoundError("Vacation request");
+			assertReviewable(request.status);
+
+			request.status = status;
+			request.reviewerId = actor.id;
+			request.reviewComment = comment;
+			request.reviewedAt = new Date();
+			await m.getRepository(VacationRequestEntity).save(request);
+
+			if (status === RequestStatus.APPROVED) {
+				await this.bus.publish({ type: "vacation.approved", request, actor, comment }, m);
+			} else {
+				await this.bus.publish({ type: "vacation.rejected", request, actor, comment: comment as string }, m);
+			}
+		});
+		return this.getEntity(id);
+	}
+
+	/** Rule 2 (no overlap) and the balance feature, for a create or an edit (`excludeId`). */
+	private async assertDatesAvailable(
+		m: EntityManager,
+		owner: UserEntity,
+		input: VacationRequestInput,
+		excludeId?: string,
+	): Promise<void> {
+		const overlapping = await m.getRepository(VacationRequestEntity).find({
+			where: {
+				userId: owner.id,
+				status: In([...BLOCKING_STATUSES]),
+				startDate: LessThanOrEqual(input.endDate),
+				endDate: MoreThanOrEqual(input.startDate),
+				...(excludeId ? { id: Not(excludeId) } : {}),
+			},
+			order: { startDate: "ASC" },
+		});
+		assertNoOverlap(overlapping);
+
+		const firstYear = Number(input.startDate.slice(0, 4));
+		const lastYear = Number(input.endDate.slice(0, 4));
+		const usage = await this.balance.usage(m, owner.id, firstYear, lastYear, excludeId);
+		assertWithinBalance({
+			allowance: owner.annualAllowance,
+			startDate: input.startDate,
+			endDate: input.endDate,
+			usedByYear: usage.total,
+		});
+	}
+
+	private async lockUser(m: EntityManager, userId: string): Promise<UserEntity> {
+		const user = await m.getRepository(UserEntity).findOne({ where: { id: userId }, lock: { mode: "pessimistic_write" } });
+		if (!user) throw new NotFoundError("User");
+		return user;
+	}
+
+	private async findOwned(m: EntityManager, actor: AuthUser, id: string): Promise<VacationRequestEntity> {
+		const request = await m.getRepository(VacationRequestEntity).findOne({ where: { id }, lock: { mode: "pessimistic_write" } });
+		if (!request || request.userId !== actor.id) throw new NotFoundError("Vacation request");
+		return request;
+	}
+
+	private async getEntity(id: string): Promise<VacationRequestEntity> {
+		const request = await this.ds
+			.getRepository(VacationRequestEntity)
+			.findOne({ where: { id }, relations: { user: true, reviewer: true } });
+		if (!request) throw new NotFoundError("Vacation request");
+		return request;
+	}
+
+	private filtersToWhere(filters: RequestFilters) {
+		return {
+			...(filters.status ? { status: filters.status } : {}),
+			...(filters.userId ? { userId: filters.userId } : {}),
+		};
+	}
+}
