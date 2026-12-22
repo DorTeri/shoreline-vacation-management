@@ -46,6 +46,20 @@ export function assertEditableByOwner(status: RequestStatus): void {
 	}
 }
 
+/**
+ * A pending request whose first day has passed can no longer be edited (rule 3 would refuse its dates
+ * anyway). The owner can still cancel it, and a validator can still approve or reject it.
+ */
+export function assertNotStarted(startDate: IsoDate, today: IsoDate): void {
+	if (startDate < today) {
+		throw new BusinessRuleError(
+			ErrorCode.START_IN_PAST,
+			"This vacation has already started, so it can no longer be edited. You can still cancel it.",
+			{ today },
+		);
+	}
+}
+
 /** A request can be reviewed only once, while pending. */
 export function assertReviewable(status: RequestStatus): void {
 	if (status !== RequestStatus.PENDING) {

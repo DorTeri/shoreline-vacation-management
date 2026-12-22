@@ -11,6 +11,7 @@ import {
 	assertCanSubmit,
 	assertEditableByOwner,
 	assertNoOverlap,
+	assertNotStarted,
 	assertRejectionComment,
 	assertReviewable,
 	assertValidNewDates,
@@ -72,10 +73,11 @@ export class VacationRequestService {
 			const owner = await this.lockUser(m, actor.id);
 			const request = await this.findOwned(m, actor, id);
 			assertEditableByOwner(request.status);
+			assertNotStarted(request.startDate, this.clock.today());
 			assertValidNewDates(input.startDate, input.endDate, this.clock.today());
 			await this.assertDatesAvailable(m, owner, input, request.id);
 
-			const previous = { startDate: request.startDate, endDate: request.endDate };
+			const previous = { startDate: request.startDate, endDate: request.endDate, reason: request.reason };
 			request.startDate = input.startDate;
 			request.endDate = input.endDate;
 			request.reason = input.reason;

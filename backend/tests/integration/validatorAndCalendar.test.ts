@@ -134,6 +134,20 @@ describe("Validator list, export and calendar", () => {
 			expect(res.body.entries).toHaveLength(3);
 		});
 
+		it("accepts exactly 93 days and refuses 94", async () => {
+			const ok = await call("GET", "/calendar", { token: alice.token, query: { from: day(0), to: day(92) } });
+			const tooLong = await call("GET", "/calendar", { token: alice.token, query: { from: day(0), to: day(93) } });
+			expect(ok.status).toBe(200);
+			expect(tooLong.status).toBe(422);
+			expect(tooLong.body.error.code).toBe("RANGE_TOO_LARGE");
+		});
+
+		it("accepts a one-day range", async () => {
+			const res = await call("GET", "/calendar", { token: alice.token, query: { from: day(3), to: day(3) } });
+			expect(res.status).toBe(200);
+			expect(res.body.entries.map((e: { startDate: string }) => e.startDate).sort()).toEqual([day(2), day(3)]);
+		});
+
 		it("validates the range", async () => {
 			const backwards = await call("GET", "/calendar", { token: alice.token, query: { from: day(10), to: day(1) } });
 			const tooLong = await call("GET", "/calendar", { token: alice.token, query: { from: day(0), to: day(200) } });

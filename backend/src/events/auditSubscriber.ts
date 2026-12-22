@@ -1,7 +1,24 @@
 import { EntityManager } from "typeorm";
 import { RequestHistoryEntity } from "../database/entities";
+import { IsoDate } from "../domain/dates";
 import { HistoryAction, RequestStatus } from "../domain/enums";
 import { EventBus, VacationEventType } from "./domainEvents";
+
+interface EditableFields {
+	startDate: IsoDate;
+	endDate: IsoDate;
+	reason: string | null;
+}
+
+/** "Dates changed from … to …; Reason changed": what an edit actually changed. */
+function describeEdit(before: EditableFields, after: EditableFields): string {
+	const changes: string[] = [];
+	if (before.startDate !== after.startDate || before.endDate !== after.endDate) {
+		changes.push(`Dates changed from ${before.startDate} → ${before.endDate} to ${after.startDate} → ${after.endDate}`);
+	}
+	if (before.reason !== after.reason) changes.push("Reason changed");
+	return changes.length > 0 ? changes.join("; ") : "Saved without changes";
+}
 
 /** Feature "request history": every state change becomes an immutable history row. */
 export function registerAuditSubscriber(bus: EventBus): void {
@@ -28,7 +45,7 @@ export function registerAuditSubscriber(bus: EventBus): void {
 			action: HistoryAction.UPDATED,
 			fromStatus: RequestStatus.PENDING,
 			toStatus: RequestStatus.PENDING,
-			comment: `Dates changed from ${previous.startDate} → ${previous.endDate} to ${request.startDate} → ${request.endDate}`,
+			comment: describeEdit(previous, request),
 		});
 	});
 

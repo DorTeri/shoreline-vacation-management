@@ -3,6 +3,7 @@ import { addDays } from "../../src/domain/dates";
 import { RequestStatus } from "../../src/domain/enums";
 import { call } from "../support/api";
 import { createRequester, createValidator, insertRequest, monday, resetDatabase, TestUser } from "../support/fixtures";
+import { setToday } from "../support/testClock";
 
 describe("My features", () => {
 	let alice: TestUser;
@@ -22,10 +23,11 @@ describe("My features", () => {
 
 			const nextMon = addDays(mon, 14);
 			const tooMuch = await call("POST", "/requests", { token: alice.token, body: { startDate: nextMon, endDate: nextMon } });
-			if (nextMon.slice(0, 4) === mon.slice(0, 4)) {
-				expect(tooMuch.status).toBe(422);
-				expect(tooMuch.body.error.code).toBe("INSUFFICIENT_BALANCE");
-			}
+			expect(tooMuch.status).toBe(422);
+			expect(tooMuch.body.error).toMatchObject({
+				code: "INSUFFICIENT_BALANCE",
+				details: { year: 2027, requested: 1, remaining: 0, allowance: 10 },
+			});
 
 			const weekend = addDays(mon, 19); // Saturday: costs nothing
 			const sat = await call("POST", "/requests", { token: alice.token, body: { startDate: weekend, endDate: addDays(weekend, 1) } });
@@ -38,12 +40,54 @@ describe("My features", () => {
 			await insertRequest(alice.user.id, mon, addDays(mon, 1), RequestStatus.APPROVED); // 2 days
 			await insertRequest(alice.user.id, addDays(mon, 7), addDays(mon, 9), RequestStatus.PENDING); // 3 days
 			await insertRequest(alice.user.id, addDays(mon, 14), addDays(mon, 18), RequestStatus.REJECTED); // ignored
-			const year = Number(mon.slice(0, 4));
-			const res = await call("GET", "/me/balance", { token: alice.token, query: { year: String(year) } });
+			const res = await call("GET", "/me/balance", { token: alice.token });
 			expect(res.status).toBe(200);
-			// Days falling in another year (late December) are counted there; keep the assertion year-safe.
-			expect(res.body.allowance).toBe(10);
-			expect(res.body.approvedDays + res.body.pendingDays + res.body.remainingDays).toBe(10);
+			expect(res.body).toEqual({ year: 2027, allowance: 10, approvedDays: 2, pendingDays: 3, remainingDays: 5 });
+		});
+
+		it("splits a request across New Year between the two yearly balances", async () => {
+			setToday("2027-12-20");
+			// Mon 2027-12-27 .. Fri 2028-01-07: 5 working days in each year.
+			const created = await call("POST", "/requests", {
+				token: alice.token,
+				body: { startDate: "2027-12-27", endDate: "2028-01-07" },
+			});
+			expect(created.status).toBe(201);
+			expect(created.body.workingDays).toBe(10);
+
+			const y2027 = await call("GET", "/me/balance", { token: alice.token, query: { year: "2027" } });
+			const y2028 = await call("GET", "/me/balance", { token: alice.token, query: { year: "2028" } });
+			expect(y2027.body).toMatchObject({ pendingDays: 5, remainingDays: 5 });
+			expect(y2028.body).toMatchObject({ pendingDays: 5, remainingDays: 5 });
+			const defaultYear = await call("GET", "/me/balance", { token: alice.token });
+			expect(defaultYear.body.year).toBe(2027);
+		});
+
+		it("checks the balance of the year a request falls in, on create and on edit", async () => {
+			setToday("2027-12-20");
+			// 2027: 8 working days already used. 2028 is untouched.
+			await insertRequest(alice.user.id, "2027-12-13", "2027-12-22", RequestStatus.APPROVED);
+			const pending = await call("POST", "/requests", {
+				token: alice.token,
+				body: { startDate: "2028-01-03", endDate: "2028-01-04" },
+			});
+			expect(pending.status).toBe(201);
+
+			// Moving it into 2027 needs 3 days there, only 2 remain.
+			const moved = await call("PUT", `/requests/${pending.body.id}`, {
+				token: alice.token,
+				body: { startDate: "2027-12-27", endDate: "2027-12-29" },
+			});
+			expect(moved.status).toBe(422);
+			expect(moved.body.error).toMatchObject({ code: "INSUFFICIENT_BALANCE", details: { year: 2027, requested: 3, remaining: 2 } });
+
+			// The edited request's own days are not counted against itself.
+			const within = await call("PUT", `/requests/${pending.body.id}`, {
+				token: alice.token,
+				body: { startDate: "2028-01-03", endDate: "2028-01-14" },
+			});
+			expect(within.status).toBe(200);
+			expect(within.body.workingDays).toBe(10);
 		});
 	});
 
@@ -64,6 +108,8 @@ describe("My features", () => {
 			const detail = await call("GET", `/requests/${id}`, { token: alice.token });
 			expect(detail.status).toBe(200);
 			expect(detail.body.history.map((h: { action: string }) => h.action)).toEqual(["SUBMITTED", "UPDATED", "REJECTED"]);
+			const tue = addDays(mon, 1);
+			expect(detail.body.history[1].comment).toBe(`Dates changed from ${mon} → ${mon} to ${tue} → ${tue}; Reason changed`);
 			expect(detail.body.history[2]).toMatchObject({ comment: "Audit week", actor: { id: validator.user.id }, toStatus: "REJECTED" });
 
 			// Alice was told about the decision, with the reason.

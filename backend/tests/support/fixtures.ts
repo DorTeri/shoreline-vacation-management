@@ -2,15 +2,15 @@ import bcrypt from "bcryptjs";
 import { getContainer } from "../../src/container";
 import { getDataSource } from "../../src/database/data-source";
 import { UserEntity, VacationRequestEntity } from "../../src/database/entities";
-import { addDays, IsoDate, todayIn } from "../../src/domain/dates";
+import { addDays, IsoDate } from "../../src/domain/dates";
 import { RequestStatus, Role } from "../../src/domain/enums";
-import { TEST_ENV } from "./testEnv";
+import { testClock } from "./testClock";
 
 export const PASSWORD = "Password123!";
 let passwordHash: string | undefined;
 let counter = 0;
 
-export const today = (): IsoDate => todayIn(TEST_ENV.APP_TIMEZONE);
+export const today = (): IsoDate => testClock.today();
 /** A date `offset` days from today. */
 export const day = (offset: number): IsoDate => addDays(today(), offset);
 

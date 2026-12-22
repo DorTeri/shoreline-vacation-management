@@ -136,6 +136,35 @@ describe("Business rules (through the API)", () => {
 			expect(edit.body.error.code).toBe("NOT_PENDING");
 		});
 
+		describe("a pending request whose start date has passed", () => {
+			let started: VacationRequestEntity;
+			beforeEach(async () => {
+				started = await insertRequest(alice.user.id, day(-2), day(3));
+			});
+
+			it("can no longer be edited, not even its reason", async () => {
+				const res = await call("PUT", `/requests/${started.id}`, {
+					token: alice.token,
+					body: { startDate: started.startDate, endDate: started.endDate, reason: "New reason" },
+				});
+				expect(res.status).toBe(422);
+				expect(res.body.error.code).toBe("START_IN_PAST");
+				expect(res.body.error.message).toContain("already started");
+			});
+
+			it("can still be cancelled by its owner", async () => {
+				const res = await call("POST", `/requests/${started.id}/cancel`, { token: alice.token });
+				expect(res.status).toBe(200);
+				expect(res.body.status).toBe("CANCELLED");
+			});
+
+			it("can still be approved or rejected by a validator", async () => {
+				const res = await call("POST", `/requests/${started.id}/approve`, { token: validator.token });
+				expect(res.status).toBe(200);
+				expect(res.body.status).toBe("APPROVED");
+			});
+		});
+
 		it("hides other people's requests (404, not 403)", async () => {
 			const request = await insertRequest(bob.user.id, day(5), day(6));
 			const edit = await call("PUT", `/requests/${request.id}`, { token: alice.token, body: { startDate: day(8), endDate: day(9) } });
