@@ -20,7 +20,8 @@ const pendingLength = computed(() =>
 </script>
 
 <template>
-  <div class="flex flex-col rounded-xl border bg-card p-5">
+  <!-- A size container: in a very narrow card the legend goes under the ring instead of being cut off. -->
+  <div class="@container flex flex-col rounded-xl border bg-card p-5">
     <div class="flex items-center justify-between">
       <h2 class="text-sm font-semibold">Vacation balance</h2>
       <div class="flex rounded-lg bg-muted p-0.5 text-xs" role="group" aria-label="Balance year">
@@ -45,7 +46,11 @@ const pendingLength = computed(() =>
       <Button size="xs" variant="outline" class="mt-2" @click="$emit('retry')">Retry</Button>
     </div>
     <!-- Same height loaded or not: switching the year must not push the page around. -->
-    <div v-else class="mt-4 flex items-center gap-5" :aria-busy="!balance">
+    <div
+      v-else
+      class="mt-4 flex flex-col items-start gap-4 @[15rem]:flex-row @[15rem]:items-center @[15rem]:gap-5"
+      :aria-busy="!balance"
+    >
       <div class="relative size-28 shrink-0">
         <svg viewBox="0 0 100 100" class="size-full -rotate-90" aria-hidden="true">
           <circle cx="50" cy="50" :r="R" fill="none" stroke="var(--color-zinc-100)" stroke-width="10" />
@@ -80,7 +85,7 @@ const pendingLength = computed(() =>
           <Skeleton v-else class="h-8 w-10" />
         </div>
       </div>
-      <dl class="grid flex-1 gap-2 text-sm">
+      <dl class="grid w-full min-w-0 flex-1 gap-2 text-sm">
         <template v-if="balance">
           <div class="flex items-center justify-between gap-2">
             <dt class="flex items-center gap-2 text-muted-foreground">

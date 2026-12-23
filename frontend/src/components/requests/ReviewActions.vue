@@ -9,11 +9,12 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { reviewCommentError } from '@/lib/validation'
 import { useSummaryStore } from '@/stores/summary'
-import { COMMENT_MAX_LENGTH, type ReviewDecision, type VacationRequest } from '@/types/api'
+import { COMMENT_MAX_LENGTH, ErrorCode, type ReviewDecision, type VacationRequest } from '@/types/api'
 
 /** Approve / reject a pending request. Used in the review page and directly in the calendar. */
 const props = defineProps<{ requestId: string; employee?: string }>()
-const emit = defineEmits<{ reviewed: [VacationRequest] }>()
+/** `outdated`: someone else decided first (409 NOT_PENDING); the parent reloads to show the real status. */
+const emit = defineEmits<{ reviewed: [VacationRequest]; outdated: [] }>()
 
 const commentId = useId()
 const comment = ref('')
@@ -37,7 +38,14 @@ async function review(decision: ReviewDecision) {
     void summary.refresh()
     emit('reviewed', result)
   } catch (e) {
-    error.value = toApiError(e).message
+    const apiError = toApiError(e)
+    error.value = apiError.message
+    if (apiError.code === ErrorCode.NOT_PENDING) {
+      // The parent refreshes and these buttons go away with the stale status, so the message stays in a toast too.
+      toast.warning(apiError.message)
+      void summary.refresh()
+      emit('outdated')
+    }
   } finally {
     busy.value = null
   }

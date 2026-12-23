@@ -168,7 +168,10 @@ async function exportCsv() {
     <div
       class="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-rows-[minmax(0,1fr)] min-[1440px]:grid-cols-[minmax(0,1fr)_360px]"
     >
-      <!-- A size container: the optional columns appear when the table itself has room, split panel or not. -->
+      <!--
+        A size container: the optional columns appear when the table itself has room, split panel or not. Below 56rem
+        the submission date moves under the dates, so the Review button always stays in view.
+      -->
       <section class="@container flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card" aria-label="Requests">
         <div class="flex shrink-0 flex-wrap items-center gap-2 border-b p-3">
           <div class="-mx-1 scrollbar-none max-w-full overflow-x-auto px-1">
@@ -239,9 +242,16 @@ async function exportCsv() {
                 <SortableHead class="pl-4" field="employee" label="Employee" :current="sort" @sort="sortBy" />
                 <SortableHead field="startDate" label="Dates" :current="sort" @sort="sortBy" />
                 <TableHead>Days</TableHead>
-                <TableHead class="hidden @[60rem]:table-cell">Reason</TableHead>
+                <!-- Takes the room left over and truncates, so a long reason never pushes the button out. -->
+                <TableHead class="hidden w-full @[60rem]:table-cell">Reason</TableHead>
                 <SortableHead field="status" label="Status" :current="sort" @sort="sortBy" />
-                <SortableHead field="createdAt" label="Submitted" :current="sort" @sort="sortBy" />
+                <SortableHead
+                  class="hidden @[56rem]:table-cell"
+                  field="createdAt"
+                  label="Submitted"
+                  :current="sort"
+                  @sort="sortBy"
+                />
                 <TableHead class="pr-4 text-right"><span class="sr-only">Actions</span></TableHead>
               </TableRow>
             </TableHeader>
@@ -259,25 +269,30 @@ async function exportCsv() {
                 <TableCell class="pl-4">
                   <div class="flex items-center gap-3">
                     <span
-                      class="hidden size-8 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-[11px] font-semibold text-zinc-700 @[50rem]:flex"
+                      class="hidden size-8 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-[11px] font-semibold text-zinc-700 @[64rem]:flex"
                       aria-hidden="true"
                       >{{ initials(r.user?.fullName) }}</span
                     >
-                    <div class="max-w-60 min-w-0">
+                    <div class="max-w-40 min-w-0 @[56rem]:max-w-48 @[64rem]:max-w-60">
                       <p class="truncate font-semibold" :title="r.user?.fullName">{{ r.user?.fullName }}</p>
                       <p class="truncate text-xs text-muted-foreground" :title="r.user?.email">{{ r.user?.email }}</p>
                     </div>
                   </div>
                 </TableCell>
-                <TableCell class="whitespace-nowrap">{{ formatRange(r.startDate, r.endDate) }}</TableCell>
+                <TableCell>
+                  {{ formatRange(r.startDate, r.endDate) }}
+                  <p class="text-xs text-muted-foreground @[56rem]:hidden">
+                    Submitted {{ formatTimestampDate(r.createdAt) }}
+                  </p>
+                </TableCell>
                 <TableCell class="tabular-nums">{{ r.workingDays ?? '–' }}</TableCell>
                 <TableCell
-                  class="hidden max-w-56 truncate text-muted-foreground @[60rem]:table-cell"
+                  class="hidden max-w-0 truncate text-muted-foreground @[60rem]:table-cell"
                   :title="r.reason ?? undefined"
                   >{{ r.reason ?? '—' }}</TableCell
                 >
                 <TableCell><StatusBadge :status="r.status" /></TableCell>
-                <TableCell class="whitespace-nowrap text-muted-foreground">{{
+                <TableCell class="hidden text-muted-foreground @[56rem]:table-cell">{{
                   formatTimestampDate(r.createdAt)
                 }}</TableCell>
                 <TableCell class="pr-4 text-right">

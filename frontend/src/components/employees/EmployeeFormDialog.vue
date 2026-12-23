@@ -49,6 +49,20 @@ function resetForm() {
 
 watch(open, (isOpen) => isOpen && resetForm(), { immediate: true })
 
+// Correcting a field clears its error; any change makes the server's last answer stale.
+for (const field of ['fullName', 'email', 'annualAllowance', 'password'] as const) {
+  watch(
+    () => form[field],
+    () => {
+      serverError.value = null
+      if (!fieldErrors.value[field]) return
+      const next = { ...fieldErrors.value }
+      delete next[field]
+      fieldErrors.value = next
+    },
+  )
+}
+
 async function submit() {
   serverError.value = null
   fieldErrors.value = validateEmployeeForm(form, { isNew: isNew.value })

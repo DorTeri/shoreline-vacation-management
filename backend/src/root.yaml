@@ -65,7 +65,7 @@ components:
                      NOT_FOUND, END_BEFORE_START, START_IN_PAST, OVERLAPPING_REQUEST, NOT_PENDING,
                      REJECTION_COMMENT_REQUIRED, INSUFFICIENT_BALANCE, RANGE_TOO_LARGE,
                      EXPORT_TOO_LARGE, EMAIL_TAKEN, ALLOWANCE_BELOW_RESERVED, PENDING_REQUESTS_EXIST,
-                     INTERNAL_ERROR]
+                     HOLIDAYS_UNAVAILABLE, CONCURRENT_UPDATE, INTERNAL_ERROR]
             message: { type: string }
             details: { type: object }
 security:
@@ -81,7 +81,7 @@ paths:
       x-handler: handlers/health#health
       security: []
       responses:
-        '200': { description: Up, database reachable }
+        '200': { description: "Up, database reachable" }
         '503': { description: Database unreachable }
 
   # ---------------- Auth ----------------
@@ -105,7 +105,7 @@ paths:
                 password: { type: string, example: Password123! }
       responses:
         '200': { description: Token and user }
-        '401': { description: Invalid credentials, or a deactivated account (ACCOUNT_INACTIVE) }
+        '401': { description: "Invalid credentials, or a deactivated account (ACCOUNT_INACTIVE)" }
 
   /auth/me:
     get:
@@ -153,7 +153,7 @@ paths:
         - { in: query, name: endDate, required: true, schema: { type: string, format: date } }
         - { in: query, name: excludeId, schema: { type: string, format: uuid }, description: The request being edited }
       responses:
-        '200': { description: Calendar days, weekend days, public holidays, days deducted and what is left per year }
+        '200': { description: "Calendar days, weekend days, public holidays, days deducted and what is left per year" }
         '400': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
         '503': { description: Public holidays of a year in the range are not imported (HOLIDAYS_UNAVAILABLE) }
@@ -191,7 +191,7 @@ paths:
         '201': { description: Created }
         '400': { description: Invalid input }
         '409': { description: Overlaps another request }
-        '422': { description: Business rule broken (past, end before start, balance) }
+        '422': { description: "Business rule broken (past, end before start, balance)" }
     get:
       tags: [Requests]
       summary: All requests, filtered and paginated
@@ -239,8 +239,8 @@ paths:
             schema: { $ref: '#/components/schemas/VacationRequestInput' }
       responses:
         '200': { description: Updated }
-        '409': { description: Not pending, or overlaps }
-        '422': { description: Started already, in the past, end before start, or balance }
+        '409': { description: "Not pending, or overlaps" }
+        '422': { description: "Started already, in the past, end before start, or balance" }
 
   /requests/:id/cancel:
     post:

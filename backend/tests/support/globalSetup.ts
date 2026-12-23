@@ -5,7 +5,7 @@ export default async function setup(): Promise<void> {
 	applyTestEnv();
 	const { loadEnv } = await import("commoneventframework");
 	await loadEnv(); // DB host/user/password from .env; test values above are not overwritten.
-	const { ensureDatabase } = await import("../../src/database/scripts/createDatabase");
+	const { ensureDatabase } = await import("../../src/database/ensureDatabase");
 	const { createDataSource } = await import("../../src/database/data-source");
 
 	await ensureDatabase(TEST_ENV.DB_NAME);

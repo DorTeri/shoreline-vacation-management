@@ -149,7 +149,8 @@ Clicking an entry opens a details dialog; validators get Approve / Reject button
 - **Unit** (no DB): every business rule, date maths (working days, year split), balance.
 - **Integration** (real Postgres DB `vacation_management_test`, through the real CEF handler, on a fixed clock):
   rules 1–6 end-to-end, auth (401/403, deleted user, bad claims), permissions per role, concurrent approval (409),
-  DB constraints, unknown fields, date bounds, pagination order, sorting (each column, both directions, stable
+  a review racing the owner's cancel or edit, concurrent startup, the built bundle against a populated database,
+  the framework's `/doc` page, DB constraints, unknown fields, date bounds, pagination order, sorting (each column, both directions, stable
   pages, unknown values refused), export limit, calendar range.
 - **Frontend**: router guard, auth store, notifications store, form rules, URL query parsing, sorting, `useAsyncData`,
   review actions, sortable header, employee form and page, calendar grid.
@@ -203,8 +204,9 @@ one migration, and the existing route policy, error mapping, balance logic and r
   current and later years at once; past years are recomputed with it too, since no per-year history is kept. The new
   value must cover the pending and approved working days of the current year and every later year
   (`422 ALLOWANCE_BELOW_RESERVED`); past years do not block a change.
-- **Concurrency**: updates and deactivation lock the user row (`SELECT … FOR UPDATE`), the lock every vacation request
-  write already takes. A request and an allowance cut, or a request and a deactivation, are therefore serialized, and
+- **Concurrency**: updates and deactivation lock the user row (`SELECT … FOR NO KEY UPDATE`), the lock every vacation
+  request write already takes (not `FOR UPDATE`: that one blocks the `FOR KEY SHARE` a notification insert takes on the
+  same row, which deadlocked a review against the owner's cancel or edit). A request and an allowance cut, or a request and a deactivation, are therefore serialized, and
   the request service checks `is_active` again under that lock.
 - **Deactivation is soft** (`users.is_active = false`): requests, history, approved vacations and notifications stay.
   Login answers `401 ACCOUNT_INACTIVE` (only after a correct password), and existing tokens are refused because
@@ -224,7 +226,8 @@ Added as an extension of the existing day count, not as a second system.
   holidays in the range). A weekend holiday is never subtracted twice. `HolidayCalendar` (`domain/holidays.ts`)
   wraps the holidays of the years involved and the set of imported years: it throws `HolidaysUnavailableError`
   (503 `HOLIDAYS_UNAVAILABLE`, naming the years) when a needed year is missing, and has a `…OrNull` variant for lists.
-- **Where it applies**: every count goes through `HolidayService.calendar()` (one query pair per call, read inside the
+- **Where it applies**: every count goes through `HolidayService.calendar()` (one query pair per call: the synced years
+  first, then the holidays, so a first import is never seen half-done; read inside the
   write's transaction when there is one): the balance rule on create and edit (still under the user row lock), the
   balance and its months, an allowance change, the overview, request DTOs (lists, detail, CSV), the calendar and the
   submission notification. No day count is stored, so a re-import updates every derived value at once.
@@ -232,9 +235,12 @@ Added as an extension of the existing day count, not as a second system.
   year, names 1-100 characters, 1-30 entries), then in one transaction under an advisory lock: delete that year's rows,
   insert the new ones, upsert `public_holiday_years`. A failure or invalid answer writes nothing; a 404 is reported as
   "not covered". Unchanged data is not rewritten.
-- **Startup** (`startup.ts`, local only): `ensureDatabase` → migrations → `seedIfEmpty` (advisory lock; only when the
-  `users` table is empty; never when `NODE_ENV=production`) → import this year and next year if missing → listen.
-  `npm run db:seed` keeps its reset behaviour for whoever asks for it explicitly.
+- **Startup** (`startup.ts`, local only): `ensureDatabase` (tolerates another process creating it at the same moment) →
+  under a session advisory lock: migrations → `seedIfEmpty` (only when the `users` table is empty; never when
+  `NODE_ENV=production`) → import this year and next year if missing → listen. `npm run db:seed` keeps its reset
+  behaviour for whoever asks for it explicitly. The reusable functions live in `database/demoData.ts` and
+  `database/ensureDatabase.ts`; `database/scripts/*.ts` are command-line entry points that nothing imports, so the
+  `cef-build` bundle never contains (and never runs) them.
 - **AWS Lambda**: the exported `handler` never runs startup work, so a cold start never runs migrations or waits for
   the holiday API. Deploying means running `npm run db:migrate` and `npm run db:sync-holidays` once against the
   production database (from CI or a one-off task), and again each year (or before the next year's requests open).

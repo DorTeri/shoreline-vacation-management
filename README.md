@@ -47,7 +47,7 @@ backend/                 Node.js API on the Common Event Framework
     domain/              pure business rules, dates, errors, enums, limits (no I/O)
     services/            use cases: requests, calendar, balance, auth, notifications, users, employees, stats, holidays
     events/              in-process domain events -> audit trail + notifications
-    database/            entities, migrations, shared queries, create/migrate/seed/sync-holidays scripts
+    database/            entities, migrations, shared queries, demo data; scripts/ = command-line entry points only
     startup.ts           what a local start does before serving: database, migrations, demo data, holidays
     container.ts         composition root (manual dependency injection)
   tests/unit             rules, dates, holidays, CSV, route policies
@@ -129,7 +129,7 @@ Password for every account: **`Password123!`**. In development, the login page h
 | Lint | `npm run lint` | `npm run lint` |
 | Format | `npm run format` / `npm run format:check` | `npm run format` / `npm run format:check` |
 | Test | `npm test` / `npm run test:unit` | `npm test` |
-| Build | `npm run build` (`cef-build` bundle in `dist/`, run it with `node dist/index.js --local 3000`) | `npm run build` |
+| Build | `npm run build` (`cef-build` bundle in `dist/`; `node dist/index.js --local 3000` starts it with the same safe startup as `npm start`) | `npm run build` |
 | Database | `npm run db:setup`, `db:create`, `db:migrate`, `db:migrate:revert`, `db:seed` (reset), `db:sync-holidays [-- 2026 2027]` | |
 | Other | `npm run codegen` (regenerate the handler registry after changing `root.yaml`) | |
 
@@ -139,18 +139,18 @@ GitHub Actions (`.github/workflows/ci.yml`) runs type-check, lint, format check,
 
 ```bash
 cd backend
-npm test            # 193 tests: 58 unit + 135 integration (needs PostgreSQL, nothing to set up by hand)
+npm test            # 214 tests: 61 unit + 153 integration (needs PostgreSQL, nothing to set up by hand)
 npm run test:unit   # unit tests only, no database
 
 cd frontend
-npm test            # 65 tests
+npm test            # 80 tests
 ```
 
-**Backend.** The integration tests use their own database, **`vacation_management_test`**, which is created and migrated before the run with the credentials from `backend/.env`. They never touch the demo database. Every test starts from empty tables.
+**Backend.** The integration tests use their own database, **`vacation_management_test`**, which is created and migrated before the run with the credentials from `backend/.env`. They never touch the demo database. Every test starts from empty tables. Set `TEST_DB_NAME` to use another test database.
 
-- **Real pipeline.** They call the real Lambda handler with a `CommonEvent`, exactly as the framework's dev server does, so every test goes through routing (`root.yaml`), route policy, DTO parsing, services and PostgreSQL. There is no HTTP server and nothing is mocked.
+- **Real pipeline.** They call the real Lambda handler with a `CommonEvent`, exactly as the framework's dev server does, so every test goes through routing (`root.yaml`), route policy, DTO parsing, services and PostgreSQL. Nothing is mocked. One exception to "no HTTP server": `builtBundle.test.ts` rebuilds `dist/` with `cef-build` and starts the bundle twice on port 3899 against a populated test database, to prove a start never deletes data (that port must be free).
 - **Fixed date.** "Today" is a fixed date (2027-03-10) injected into the container, so the tests give the same result at midnight, at New Year or in any time zone. A test can move it (`setToday`) to check year boundaries.
-- **No network.** Every test file starts with the real public holidays of 2026-2028, recorded once from the official API (`tests/fixtures/holidays-metropole.json`) and loaded through the normal sync code with a fake API. The container's holiday client fails the test if anything tries to reach the network. Sync and startup tests use the same fake to simulate outages, timeouts, invalid answers and uncovered years.
+- **No network.** Every test file starts with the real public holidays of 2026-2028, recorded once from the official API (`tests/fixtures/holidays-metropole.json`) and loaded through the normal sync code with a fake API. The container's holiday client fails the test if anything tries to reach the network; the bundle test stores the holiday years it will check before starting it, so it never calls the API either. Sync and startup tests use the same fake to simulate outages, timeouts, invalid answers and uncovered years.
 
 **Frontend.** These tests cover:
 - the router guard (no access without a session, role redirects);
@@ -164,7 +164,8 @@ npm test            # 65 tests
 - the notifications store (a new notification tells the open lists to reload);
 - the calendar grid and the month timeline, and public holidays in the month and week views;
 - the request form's day breakdown (what the server computed, holidays named, an error with Try again when the count fails);
-- the overview analytics (next time off, who is off, crowded days).
+- the overview analytics (next time off, who is off, crowded days);
+- date ranges (both years shown when a range crosses New Year), and stale review decisions (a 409 refreshes the view).
 
 ### Business rules: where they are enforced and tested
 
@@ -174,7 +175,7 @@ npm test            # 65 tests
 | 2. No overlapping requests for one user | Service query + `assertNoOverlap`. Writes are serialized per user with a row lock. | `EXCLUDE USING gist (user_id =, daterange &&) WHERE status IN (PENDING, APPROVED)` | Same files; includes **two concurrent submissions: exactly one wins** |
 | 3. No requests in the past | `assertNotInPast` (today in `APP_TIMEZONE`) | None: `now()` cannot be used in a CHECK | Same files; starting today is allowed, moving an edit into the past is refused |
 | 4. Only pending requests can be edited or cancelled, by their owner | `assertEditableByOwner`, `assertCanSubmit`, ownership check (404 for others) | None | Same files, plus `permissions.test.ts` |
-| 5. A rejection needs a comment | `assertRejectionComment` (blank or whitespace is refused) | `CHECK (status <> 'REJECTED' OR length(btrim(review_comment)) > 0)`, translated to the same API error | Same files |
+| 5. A rejection needs a comment | `assertRejectionComment` (blank or whitespace is refused) | `CHECK (status <> 'REJECTED' OR coalesce(review_comment, '') ~ '\S')` (NULL, empty and whitespace-only all refused), translated to the same API error | Same files; the database check is also tested with direct writes |
 | 6. Only validators approve or reject | Route policy `x-auth: VALIDATOR` **and** `assertCanReview` in the service | None | Same files, plus `permissions.test.ts`; includes **two validators at once: one 200, one 409** |
 
 ## My features
@@ -316,8 +317,10 @@ The brief asks for five. Employee management and public holidays were added last
 **No Command pattern, but side effects kept out of the use cases.** Services expose plain methods (`create`, `approve` …). The audit trail and notifications subscribe to typed **domain events**. Events are published with the transaction's `EntityManager`, so a failed side effect rolls back the change.
 
 **Correct under concurrency.**
-- Every write locks the owner's user row (`SELECT … FOR UPDATE`), so two submissions from the same user are serialized and the overlap and balance checks never read stale data. Allowance changes and deactivation take the same lock.
+- Every write locks the owner's user row (`SELECT … FOR NO KEY UPDATE`), so two submissions from the same user are serialized and the overlap and balance checks never read stale data. Allowance changes and deactivation take the same lock.
 - Reviews lock the request row, so two validators can't both decide: the second gets `409 NOT_PENDING`.
+- Why `FOR NO KEY UPDATE` and not `FOR UPDATE`: a review inserts a notification for the owner, and that foreign key takes `FOR KEY SHARE` on the owner's row. With `FOR UPDATE`, a review (holding the request row) and the owner's cancel or edit (holding the user row) waited for each other: a deadlock, answered with a 500. `FOR NO KEY UPDATE` still conflicts with itself, so the per-user serialization is unchanged. `tests/integration/concurrency.test.ts` sends approve or reject against cancel or edit at the same moment, 15 times per pair: every outcome is one of the two serial orders (an edit then an approval can both succeed), with exactly the history rows and notifications of what succeeded.
+- If PostgreSQL ever aborts a transaction to break a deadlock or a serialization failure anyway, the API answers `409 CONCURRENT_UPDATE` ("try again"), not a 500. Nothing is written in that case.
 - The database's exclusion and check constraints are the last line of defence. Their violations are translated into the same API errors.
 - The one "overlaps these dates" query is shared (`database/queries.ts`) by the overlap rule, the balance, the calendar and the conflicts panel.
 
@@ -331,7 +334,7 @@ The brief asks for five. Employee management and public holidays were added last
 
 **esbuild-friendly TypeORM.** `cef-build` and `tsx` use esbuild, which does not emit decorator metadata. Every column type is therefore explicit, and migrations are referenced as classes, not globs.
 
-**One start command, safe to repeat.** A local start prepares the database before serving (`src/startup.ts`): create, migrate, seed an empty database, import missing holidays. It runs once per process, before the server listens, never per request. The Lambda `handler` does not run it: on AWS the same steps are deploy-time commands (`db:migrate`, `db:sync-holidays`), so a cold start never waits for migrations or a third-party API, and production never gets demo accounts. Seeding and holiday imports take PostgreSQL advisory locks, so two processes starting together don't do the work twice.
+**One start command, safe to repeat.** A local start prepares the database before serving (`src/startup.ts`): create, migrate, seed an empty database, import missing holidays. It runs once per process, before the server listens, never per request. The Lambda `handler` does not run it: on AWS the same steps are deploy-time commands (`db:migrate`, `db:sync-holidays`), so a cold start never waits for migrations or a third-party API, and production never gets demo accounts. Migrations and seeding run under a PostgreSQL advisory lock, and holiday imports under another, so two processes starting together on a new database both start and do the work once (tested). The database scripts (`db:seed`, `db:create` …) live in `src/database/scripts/` as command-line entry points that nothing imports, so they can never run inside the server bundle; a test builds the bundle and starts it twice against a populated database, checking that every row is kept.
 
 **Same-origin frontend.** The framework's dev server answers CORS preflights with `Access-Control-Allow-Headers: *`, and browsers don't accept that wildcard for the `Authorization` header. The frontend therefore calls `/api`, which Vite proxies to the backend.
 
@@ -366,7 +369,7 @@ The brief asks for five. Employee management and public holidays were added last
 - After an action removes the button that opened it (cancelling a request, rejecting from the calendar), keyboard focus returns to the top of the page instead of a nearby element.
 - The frontend types mirror the backend DTOs by hand. Generating them from `root.yaml` would remove that duplication, but needs response schemas in the spec, which only cover inputs and errors today.
 - Logging is `console.error` for unexpected errors only; there is no structured logging or request ID.
-- `npm audit` reports moderate advisories in development tooling (the shadcn-vue CLI, and esbuild 0.15 pulled in by the framework). They don't reach the built app.
+- `npm audit` (backend) reports 1 high and 5 lower advisories, all in the framework's deployment tooling: `adm-zip` (zip packaging), `aws-sdk` v2 and its `uuid` (through the `aws-lambda` CLI) and an old `esbuild`. None of them is in the server bundle (`dist/index.js` uses the AWS SDK v3 only, for Parameter Store). The frontend's 5 moderate advisories are in development tooling (`glob`/`minimatch` under ESLint and `@vue/test-utils`) and don't reach the built app.
 
 ## How I used AI
 

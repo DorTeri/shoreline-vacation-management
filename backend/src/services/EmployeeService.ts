@@ -95,8 +95,9 @@ export class EmployeeService {
 		});
 	}
 
+	/** Same lock as VacationRequestService.lockUser (see there why FOR NO KEY UPDATE), so the two serialize. */
 	private async lockEmployee(m: EntityManager, id: string): Promise<UserEntity> {
-		const user = await m.getRepository(UserEntity).findOne({ where: { id }, lock: { mode: "pessimistic_write" } });
+		const user = await m.getRepository(UserEntity).findOne({ where: { id }, lock: { mode: "for_no_key_update" } });
 		if (!user) throw new NotFoundError("Employee");
 		assertManageableEmployee(user.role);
 		return user;

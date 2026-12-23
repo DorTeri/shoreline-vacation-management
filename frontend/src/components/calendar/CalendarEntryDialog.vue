@@ -17,6 +17,7 @@ const emit = defineEmits<{ reviewed: [] }>()
 const auth = useAuthStore()
 const canReview = computed(() => auth.isValidator && props.entry?.status === RequestStatus.PENDING)
 
+/** Decided here, or already decided elsewhere: close, and the calendar reloads with the real status. */
 function onReviewed() {
   open.value = false
   emit('reviewed')
@@ -57,7 +58,12 @@ function onReviewed() {
       </dl>
       <template v-if="canReview">
         <ConflictList :request-id="entry.id" />
-        <ReviewActions :request-id="entry.id" :employee="entry.userName" @reviewed="onReviewed" />
+        <ReviewActions
+          :request-id="entry.id"
+          :employee="entry.userName"
+          @reviewed="onReviewed"
+          @outdated="onReviewed"
+        />
       </template>
       <p v-else-if="entry.status === RequestStatus.PENDING && !auth.isValidator" class="text-xs text-muted-foreground">
         Waiting for a validator's decision.

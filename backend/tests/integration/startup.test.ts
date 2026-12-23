@@ -1,5 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { getDataSource } from "../../src/database/data-source";
+import { createDataSource, getDataSource } from "../../src/database/data-source";
+import { ensureDatabase } from "../../src/database/ensureDatabase";
+import { getEnv } from "../../src/config/env";
 import { HolidayYearEntity, UserEntity, VacationRequestEntity } from "../../src/database/entities";
 import { RequestStatus } from "../../src/domain/enums";
 import { initialize } from "../../src/startup";
@@ -107,5 +109,44 @@ describe("Startup initialization", () => {
 		const later = await start();
 		expect(later.holidays.map((h) => h.status)).toEqual(["synced", "synced"]);
 		expect((await count()).holidayYears).toEqual([2027, 2028]);
+	});
+
+	describe("two backends starting at the same moment on a brand-new database", () => {
+		const name = `${TEST_ENV.DB_NAME}_startup_race`;
+		const admin = () => getDataSource();
+		const drop = async () => (await admin()).query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+		beforeEach(drop);
+		afterAll(drop);
+
+		it("both create the database without an error, and exactly one of them creates it", async () => {
+			const created = await Promise.all([ensureDatabase(name), ensureDatabase(name), ensureDatabase(name)]);
+			expect(created.filter(Boolean)).toHaveLength(1);
+		});
+
+		it("both start, the schema is migrated once and the demo data is added once", async () => {
+			await ensureDatabase(name);
+			const env = { ...getEnv(), DB_NAME: name };
+			const [a, b] = [createDataSource(env), createDataSource(env)];
+			await Promise.all([a.initialize(), b.initialize()]);
+			try {
+				const run = (dataSource: typeof a) =>
+					initialize({
+						dataSource,
+						createDatabase: false,
+						fetchImpl: fakeHolidayApi(),
+						today: "2027-03-10",
+						env: { ...TEST_ENV, DB_NAME: name, NODE_ENV: "development" },
+						log: () => {},
+					});
+				const reports = await Promise.all([run(a), run(b)]);
+				expect(reports.map((r) => r.migrationsApplied.length).sort()).toEqual([0, 5]);
+				expect(reports.map((r) => r.seeded).sort()).toEqual([false, true]);
+				const [{ users }] = await a.query(`SELECT count(*)::int AS users FROM users`);
+				const [{ migrations }] = await a.query(`SELECT count(*)::int AS migrations FROM migrations`);
+				expect({ users, migrations }).toEqual({ users: 5, migrations: 5 });
+			} finally {
+				await Promise.all([a.destroy(), b.destroy()]);
+			}
+		});
 	});
 });

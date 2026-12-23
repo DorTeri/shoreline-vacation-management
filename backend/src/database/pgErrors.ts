@@ -10,12 +10,22 @@ export const RuleConstraint = {
 	UNIQUE_EMAIL: "uq_users_email_lower",
 } as const;
 
+const PgCode = { DEADLOCK: "40P01", SERIALIZATION_FAILURE: "40001" } as const;
+
 /**
  * Database constraints back up the business rules. When one fires (typically a race that passed
  * the service checks), translate it into the same error the service would have raised.
  */
 export function translateDatabaseError(error: unknown): DomainError | undefined {
 	if (!(error instanceof QueryFailedError) || !(error.driverError instanceof DatabaseError)) return undefined;
+	// Last resort only: the locks are ordered so the known flows do not deadlock (see lockUser). If PostgreSQL
+	// still aborts a transaction to break a deadlock or a serialization failure, nothing was written: say so.
+	if (error.driverError.code === PgCode.DEADLOCK || error.driverError.code === PgCode.SERIALIZATION_FAILURE) {
+		return new ConflictError(
+			ErrorCode.CONCURRENT_UPDATE,
+			"Someone changed this at the same moment. Please try again.",
+		);
+	}
 	switch (error.driverError.constraint) {
 		case RuleConstraint.NO_OVERLAP:
 			return new ConflictError(ErrorCode.OVERLAPPING_REQUEST, "These dates overlap another of your requests.");

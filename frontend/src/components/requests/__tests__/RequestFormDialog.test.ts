@@ -110,3 +110,61 @@ describe('RequestFormDialog: vacation days breakdown', () => {
     wrapper.unmount()
   })
 })
+
+describe('RequestFormDialog: errors', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.mocked(requestsApi.preview).mockReset()
+    vi.mocked(requestsApi.create).mockReset()
+  })
+  afterEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  const setDate = (id: 'startDate' | 'endDate', value: string) => {
+    const input = $(`#${id}`) as HTMLInputElement
+    input.value = value
+    input.dispatchEvent(new Event('input'))
+  }
+  const submitForm = async () => {
+    $('#request-form')!.dispatchEvent(new Event('submit'))
+    await flushPromises()
+  }
+
+  it('clears the date errors as soon as the dates are corrected', async () => {
+    vi.mocked(requestsApi.preview).mockResolvedValue(assumption)
+    const wrapper = mount(RequestFormDialog, { props: { open: true }, attachTo: document.body })
+    await flushPromises()
+    await submitForm()
+    expect(document.body.textContent).toContain('Start date is required.')
+    expect(document.body.textContent).toContain('End date is required.')
+
+    setDate('startDate', '2028-08-14')
+    setDate('endDate', '2028-08-16')
+    await settle()
+
+    expect(document.body.textContent).not.toContain('Start date is required.')
+    expect(document.body.textContent).not.toContain('End date is required.')
+    expect($('#startDate')!.getAttribute('aria-invalid')).toBe('false')
+    wrapper.unmount()
+  })
+
+  it("clears the server's answer once the input changes", async () => {
+    vi.mocked(requestsApi.preview).mockResolvedValue(assumption)
+    const message = 'You already have a vacation request overlapping these dates.'
+    vi.mocked(requestsApi.create).mockRejectedValue(
+      Object.assign(new Error('Request failed'), {
+        isAxiosError: true,
+        response: { status: 409, data: { error: { code: 'OVERLAPPING_REQUEST', message } } },
+      }),
+    )
+    const wrapper = await openWithDates('2028-08-14', '2028-08-16')
+    await submitForm()
+    expect(document.body.textContent).toContain(message)
+
+    setDate('endDate', '2028-08-17')
+    await settle()
+    expect(document.body.textContent).not.toContain(message)
+    wrapper.unmount()
+  })
+})

@@ -49,9 +49,17 @@ export function createDispatcher(options: { yamlPath: string }) {
 			if (input instanceof Response) return input;
 
 			const result = await handler(input, event);
+			// The framework's own routes (/doc, /doc/spec, /info, ...) already return a finished HTTP result with
+			// its own Content-Type: pass it through. Only our handlers' DTOs are wrapped, so a DTO that happens
+			// to have a `statusCode` field is never mistaken for a response.
+			if (isFrameworkRoute(route.handler)) return result as APIGatewayProxyStructuredResultV2;
 			return result instanceof Response ? result : new Response(200, result);
 		} catch (error) {
 			return toErrorResponse(error);
 		}
 	};
 }
+
+/** Handler refs of the framework's built-in routes, as registered by `getRouteConfig` (e.g. "__builtin__/doc"). */
+const FRAMEWORK_ROUTE_PREFIX = "__builtin__/";
+const isFrameworkRoute = (handlerRef: string) => handlerRef.startsWith(FRAMEWORK_ROUTE_PREFIX);

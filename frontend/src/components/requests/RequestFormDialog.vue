@@ -50,6 +50,21 @@ function resetForm() {
 
 watch(open, (isOpen) => isOpen && resetForm())
 
+// Correcting the input clears what was said about it: the dates are checked together, so changing either clears
+// both, and any change makes the server's last answer (overlap, balance, ...) stale.
+function clearErrors(...fields: (keyof RequestFormErrors)[]) {
+  serverError.value = null
+  if (!fields.some((field) => fieldErrors.value[field])) return
+  const next = { ...fieldErrors.value }
+  for (const field of fields) delete next[field]
+  fieldErrors.value = next
+}
+watch([() => form.startDate, () => form.endDate], () => clearErrors('startDate', 'endDate'))
+watch(
+  () => form.reason,
+  () => clearErrors('reason'),
+)
+
 // Keep the end date sensible when the start date moves past it.
 watch(
   () => form.startDate,

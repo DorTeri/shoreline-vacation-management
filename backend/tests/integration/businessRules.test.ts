@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDataSource } from "../../src/database/data-source";
 import { VacationRequestEntity } from "../../src/database/entities";
+import { RejectionCommentNotNull1766800000000 } from "../../src/database/migrations/1766800000000-RejectionCommentNotNull";
 import { translateDatabaseError } from "../../src/database/pgErrors";
 import { RequestStatus } from "../../src/domain/enums";
 import { call } from "../support/api";
@@ -237,6 +238,57 @@ describe("Business rules (through the API)", () => {
 				.catch((error: unknown) => error);
 			const translated = translateDatabaseError(failure);
 			expect(translated).toMatchObject({ code: "REJECTION_COMMENT_REQUIRED", status: 422 });
+		});
+
+		it.each([
+			["no comment (NULL)", null],
+			["an empty comment", ""],
+			["a whitespace-only comment", " \t "],
+		])("the database refuses a rejection with %s, written directly", async (_, comment) => {
+			const request = await insertRequest(alice.user.id, day(5), day(6));
+			const ds = await getDataSource();
+			const failure = await ds
+				.query(`UPDATE vacation_requests SET status = 'REJECTED', review_comment = $2 WHERE id = $1`, [
+					request.id,
+					comment,
+				])
+				.then(() => undefined)
+				.catch((error: { driverError?: { constraint?: string } }) => error);
+			expect(failure?.driverError?.constraint).toBe("chk_rejection_comment");
+			const row = await ds.getRepository(VacationRequestEntity).findOneByOrFail({ id: request.id });
+			expect(row.status).toBe(RequestStatus.PENDING);
+		});
+
+		it("the migration that tightened the constraint refuses to run over a rejected request without a comment", async () => {
+			const migration = new RejectionCommentNotNull1766800000000();
+			const request = await insertRequest(alice.user.id, day(5), day(6));
+			const ds = await getDataSource();
+			const q = ds.createQueryRunner();
+			try {
+				await migration.down(q); // back to the old, NULL-tolerant constraint
+				await q.query(`UPDATE vacation_requests SET status = 'REJECTED', review_comment = NULL WHERE id = $1`, [
+					request.id,
+				]);
+				await expect(migration.up(q)).rejects.toThrow(request.id);
+				const row = await ds.getRepository(VacationRequestEntity).findOneByOrFail({ id: request.id });
+				expect(row).toMatchObject({ status: RequestStatus.REJECTED, reviewComment: null }); // history untouched
+			} finally {
+				await q.query(`DELETE FROM vacation_requests WHERE id = $1`, [request.id]);
+				await migration.down(q);
+				await migration.up(q);
+				await q.release();
+			}
+		});
+
+		it("the database accepts a rejection with a comment", async () => {
+			const request = await insertRequest(alice.user.id, day(5), day(6));
+			const ds = await getDataSource();
+			await ds.query(
+				`UPDATE vacation_requests SET status = 'REJECTED', review_comment = 'Busy week' WHERE id = $1`,
+				[request.id],
+			);
+			const row = await ds.getRepository(VacationRequestEntity).findOneByOrFail({ id: request.id });
+			expect(row).toMatchObject({ status: RequestStatus.REJECTED, reviewComment: "Busy week" });
 		});
 
 		it("approval does not need a comment", async () => {

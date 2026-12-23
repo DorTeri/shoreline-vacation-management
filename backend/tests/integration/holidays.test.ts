@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { EntityManager } from "typeorm";
 import { getDataSource } from "../../src/database/data-source";
 import { HolidayYearEntity, PublicHolidayEntity } from "../../src/database/entities";
 import { RequestStatus } from "../../src/domain/enums";
@@ -350,5 +351,46 @@ describe("Holiday synchronization", () => {
 		const hanging: FetchLike = (_url, { signal }) =>
 			new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
 		await expect(fetchHolidayYear(2027, hanging, 50)).rejects.toThrow("no answer within 0.05s");
+	});
+
+	describe("a balance read while a year is imported for the first time", () => {
+		afterAll(() => loadRecordedHolidays());
+
+		it("sees the year either missing or complete, never 'synced' without its holidays", async () => {
+			await clearHolidays();
+			const ds = await getDataSource();
+			const importer = new HolidayService(ds, fakeHolidayApi());
+			const reader = new HolidayService(ds);
+			// Commit the whole 2027 import exactly between the calendar's first and second query.
+			let imported = false;
+			const manager = new Proxy(ds.manager, {
+				get(target, prop, receiver) {
+					if (prop !== "getRepository") return Reflect.get(target, prop, receiver);
+					return (entity: Parameters<EntityManager["getRepository"]>[0]) => {
+						const repo = target.getRepository(entity);
+						return new Proxy(repo, {
+							get(r, p, rr) {
+								if (p !== "find") return Reflect.get(r, p, rr);
+								return async (...args: Parameters<typeof repo.find>) => {
+									const rows = await repo.find(...args);
+									if (!imported) {
+										imported = true;
+										await importer.sync([2027]);
+									}
+									return rows;
+								};
+							},
+						});
+					};
+				},
+			}) as EntityManager;
+
+			const calendar = await reader.calendar("2027-05-03", "2027-05-07", manager);
+			expect(imported).toBe(true);
+			// 2027 was not synced when the read started: the calendar must say so (503 upstream), not count
+			// Labour Day week as five working days with no holidays.
+			expect(calendar.missingYears("2027-05-03", "2027-05-07")).toEqual([2027]);
+			expect((await reader.calendar("2027-05-03", "2027-05-07")).workingDays("2027-05-03", "2027-05-07")).toBe(4);
+		});
 	});
 });

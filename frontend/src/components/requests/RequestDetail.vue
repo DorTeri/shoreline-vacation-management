@@ -75,10 +75,17 @@ async function onReviewed(updated: VacationRequest) {
   emit('changed', updated)
   await reload()
 }
+
+/** Decided elsewhere meanwhile: show the real status here, and let the list refresh too. */
+async function onOutdated() {
+  await reload()
+  if (detail.value) emit('changed', detail.value)
+}
 </script>
 
 <template>
-  <div class="grid gap-5">
+  <!-- grid-cols-1 (minmax(0, 1fr)): a long name or email truncates instead of widening the panel. -->
+  <div class="grid grid-cols-1 gap-5">
     <div v-if="variant === 'panel'" class="flex items-start justify-between gap-3">
       <div class="min-w-0">
         <p
@@ -165,6 +172,7 @@ async function onReviewed(updated: VacationRequest) {
         :request-id="detail.id"
         :employee="detail.user?.fullName"
         @reviewed="onReviewed"
+        @outdated="onOutdated"
       />
 
       <section>

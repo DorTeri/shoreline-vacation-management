@@ -3,6 +3,8 @@ import { UserEntity, VacationRequestEntity } from "../database/entities";
 import { blockingRequestsOverlapping } from "../database/queries";
 import { Clock } from "../domain/dates";
 import { RequestStatus, Role } from "../domain/enums";
+import { assertCanSeeTeamRequests } from "../domain/vacationRules";
+import { AuthUser } from "../domain/authUser";
 import { OverviewDto } from "../dto/stats.dto";
 import { HolidayService } from "./HolidayService";
 
@@ -14,7 +16,8 @@ export class StatsService {
 		private readonly holidays: HolidayService,
 	) {}
 
-	async overview(year?: number): Promise<OverviewDto> {
+	async overview(actor: AuthUser, year?: number): Promise<OverviewDto> {
+		assertCanSeeTeamRequests(actor.role);
 		const today = this.clock.today();
 		const forYear = year ?? Number(today.slice(0, 4));
 		const requests = this.ds.getRepository(VacationRequestEntity);

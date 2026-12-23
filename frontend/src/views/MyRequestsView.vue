@@ -174,14 +174,20 @@ async function confirmCancel() {
 <template>
   <!--
     Desktop: fills the content area (RouteMeta.fill): the summary keeps its size and the request list scrolls under
-    its header. Phones: extra room at the bottom so the floating "New request" button never covers the last request.
+    its header. A size container: the summary follows the room the content column really has (the sidebar takes
+    248px from lg), not the window width. Phones: extra room at the bottom so the floating "New request" button
+    never covers the last request.
   -->
-  <div class="flex flex-col gap-6 pb-20 sm:pb-0 lg:min-h-0 lg:flex-1 lg:short:gap-4">
+  <div class="@container flex flex-col gap-6 pb-20 sm:pb-0 lg:min-h-0 lg:flex-1 lg:short:gap-4">
     <PageHeader title="My requests" description="Plan time off and follow where each request stands.">
       <Button class="hidden sm:inline-flex" @click="openCreate"><Plus /> New request</Button>
     </PageHeader>
 
-    <div class="grid shrink-0 gap-4 md:grid-cols-3">
+    <!--
+      Two cards per row while three would squeeze the balance figures; the month chart then becomes a low strip
+      across the row, so the request list keeps its room.
+    -->
+    <div class="grid shrink-0 gap-4 @2xl:grid-cols-2 @4xl:grid-cols-3">
       <BalanceCard
         v-model:year="balanceYear"
         class="lg:short:p-4"
@@ -218,11 +224,14 @@ async function confirmCancel() {
           <Button size="sm" variant="outline" @click="openCreate">Plan some time off</Button>
         </div>
       </section>
-      <section class="hidden flex-col rounded-xl border bg-card p-5 sm:flex lg:short:p-4" aria-labelledby="per-month">
-        <h2 id="per-month" class="text-sm font-semibold">Days per month · {{ balanceYear }}</h2>
-        <Skeleton v-if="!balance" class="mt-4 h-24 w-full" />
-        <div v-else class="mt-4 flex flex-1 flex-col justify-end">
-          <div class="flex h-20 items-end gap-1">
+      <section
+        class="hidden flex-col rounded-xl border bg-card p-5 sm:flex lg:short:p-4 @2xl:col-span-2 @4xl:col-span-1 @2xl:@max-4xl:flex-row @2xl:@max-4xl:items-center @2xl:@max-4xl:gap-6"
+        aria-labelledby="per-month"
+      >
+        <h2 id="per-month" class="text-sm font-semibold @2xl:@max-4xl:shrink-0">Days per month · {{ balanceYear }}</h2>
+        <Skeleton v-if="!balance" class="mt-4 h-24 w-full @2xl:@max-4xl:mt-0 @2xl:@max-4xl:h-14" />
+        <div v-else class="mt-4 flex flex-1 flex-col justify-end @2xl:@max-4xl:mt-0">
+          <div class="flex h-20 items-end gap-1 @2xl:@max-4xl:h-10">
             <div
               v-for="m in months"
               :key="m.month"
@@ -252,8 +261,9 @@ async function confirmCancel() {
       </section>
     </div>
 
+    <!-- A size container too: below 56rem Submitted, and below 64rem the reason, move under the dates. -->
     <section
-      class="flex flex-col overflow-hidden rounded-xl border bg-card lg:min-h-56 lg:flex-1"
+      class="@container flex flex-col overflow-hidden rounded-xl border bg-card lg:min-h-56 lg:flex-1"
       aria-label="Your requests"
     >
       <div class="scrollbar-none shrink-0 overflow-x-auto border-b p-3">
@@ -306,29 +316,54 @@ async function confirmCancel() {
           <TableHeader class="table-sticky-head">
             <TableRow class="hover:bg-transparent">
               <SortableHead class="pl-4" field="startDate" label="Dates" :current="sort" @sort="sortBy" />
-              <TableHead>Working days</TableHead>
-              <TableHead>Reason</TableHead>
+              <TableHead
+                ><span class="@[56rem]:hidden">Days</span
+                ><span class="hidden @[56rem]:inline">Working days</span></TableHead
+              >
+              <!-- Takes the room left over and truncates, so a long reason never pushes the actions out. -->
+              <TableHead class="hidden w-full @[64rem]:table-cell">Reason</TableHead>
               <SortableHead field="status" label="Status" :current="sort" @sort="sortBy" />
-              <SortableHead field="createdAt" label="Submitted" :current="sort" @sort="sortBy" />
+              <SortableHead
+                class="hidden @[56rem]:table-cell"
+                field="createdAt"
+                label="Submitted"
+                :current="sort"
+                @sort="sortBy"
+              />
               <TableHead class="pr-4 text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             <TableRow v-for="r in visible" :key="r.id">
-              <TableCell class="pl-4 font-medium">{{ formatRange(r.startDate, r.endDate) }}</TableCell>
+              <TableCell class="pl-4">
+                <p class="font-medium">{{ formatRange(r.startDate, r.endDate) }}</p>
+                <!-- One line: the reason gives way (truncated, full text on hover) before the submission date. -->
+                <p class="flex text-xs text-muted-foreground @[64rem]:hidden">
+                  <span v-if="r.reason" class="max-w-40 truncate" :title="r.reason">{{ r.reason }}</span>
+                  <span class="shrink-0 whitespace-pre @[56rem]:hidden"
+                    >{{ r.reason ? ' · ' : '' }}Submitted {{ formatTimestampDate(r.createdAt) }}</span
+                  >
+                </p>
+              </TableCell>
               <TableCell class="tabular-nums">{{ r.workingDays ?? '–' }}</TableCell>
-              <TableCell class="max-w-56 truncate text-muted-foreground">{{ r.reason ?? '—' }}</TableCell>
+              <TableCell
+                class="hidden max-w-0 truncate text-muted-foreground @[64rem]:table-cell"
+                :title="r.reason ?? undefined"
+                >{{ r.reason ?? '—' }}</TableCell
+              >
               <TableCell>
                 <StatusBadge :status="r.status" />
                 <p
                   v-if="r.status === RequestStatus.REJECTED && r.reviewComment"
-                  class="mt-1 max-w-56 truncate text-xs text-muted-foreground"
+                  class="mt-1 max-w-36 truncate text-xs text-muted-foreground @[56rem]:max-w-56"
                   :title="r.reviewComment"
                 >
                   “{{ r.reviewComment }}”
                 </p>
               </TableCell>
-              <TableCell class="text-muted-foreground">{{ formatTimestampDate(r.createdAt) }}</TableCell>
+              <TableCell class="hidden text-muted-foreground @[56rem]:table-cell">{{
+                formatTimestampDate(r.createdAt)
+              }}</TableCell>
               <TableCell class="pr-4 text-right">
                 <MyRequestActions :request="r" @details="openDetail(r.id)" @edit="openEdit(r)" @cancel="askCancel(r)" />
               </TableCell>

@@ -1,8 +1,8 @@
 import { DataSource } from "typeorm";
 import { Env, getEnv } from "./config/env";
 import { getDataSource } from "./database/data-source";
-import { ensureDatabase } from "./database/scripts/createDatabase";
-import { printDemoUsers, seedIfEmpty } from "./database/scripts/seed";
+import { ensureDatabase } from "./database/ensureDatabase";
+import { printDemoUsers, seedIfEmpty } from "./database/demoData";
 import { todayIn } from "./domain/dates";
 import { FetchLike } from "./services/holidayProvider";
 import { HolidayService, HolidaySyncResult } from "./services/HolidayService";
@@ -53,21 +53,26 @@ export async function initialize(options: StartupOptions = {}): Promise<StartupR
 	if (databaseCreated) log(`created database "${env.DB_NAME}"`);
 	const ds = options.dataSource ?? (await getDataSource());
 
-	const applied = await ds.runMigrations({ transaction: "each" });
-	log(applied.length ? `applied migrations: ${applied.map((m) => m.name).join(", ")}` : "schema is up to date");
+	// Two backends starting at once on a fresh database would run the same migrations side by side (and one
+	// would fail on "already exists"). A session advisory lock makes the second wait, then find nothing to do.
+	const { applied, seeded } = await withStartupLock(ds, async () => {
+		const applied = await ds.runMigrations({ transaction: "each" });
+		log(applied.length ? `applied migrations: ${applied.map((m) => m.name).join(", ")}` : "schema is up to date");
 
-	let seeded = false;
-	if (env.NODE_ENV === "production") {
-		log("production: no demo data is added");
-	} else {
-		seeded = await seedIfEmpty(ds);
-		if (seeded) {
-			log("new database: added the demo data");
-			printDemoUsers(log);
+		let seeded = false;
+		if (env.NODE_ENV === "production") {
+			log("production: no demo data is added");
 		} else {
-			log("existing data kept (demo data is only added to an empty database)");
+			seeded = await seedIfEmpty(ds);
+			if (seeded) {
+				log("new database: added the demo data");
+				printDemoUsers(log);
+			} else {
+				log("existing data kept (demo data is only added to an empty database)");
+			}
 		}
-	}
+		return { applied, seeded };
+	});
 
 	const service = new HolidayService(ds, options.fetchImpl);
 	const wanted = startupHolidayYears(options.today ?? todayIn(env.APP_TIMEZONE));
@@ -92,5 +97,21 @@ export function describeSync(result: { status: "already_synced" } | HolidaySyncR
 			return `the provider publishes no calendar for this year${result.keptCount ? `, kept the ${result.keptCount} stored` : ""}`;
 		case "failed":
 			return `FAILED (${result.reason})${result.keptCount ? `, kept the ${result.keptCount} stored` : ", none stored"}`;
+	}
+}
+
+/** Runs `work` while holding a database-wide advisory lock, on a connection of its own, released in all cases. */
+async function withStartupLock<T>(ds: DataSource, work: () => Promise<T>): Promise<T> {
+	const runner = ds.createQueryRunner();
+	await runner.connect();
+	try {
+		await runner.query("SELECT pg_advisory_lock(hashtext('vacation_api_startup'))");
+		try {
+			return await work();
+		} finally {
+			await runner.query("SELECT pg_advisory_unlock(hashtext('vacation_api_startup'))");
+		}
+	} finally {
+		await runner.release();
 	}
 }

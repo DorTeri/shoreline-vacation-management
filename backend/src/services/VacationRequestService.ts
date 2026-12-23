@@ -317,10 +317,17 @@ export class VacationRequestService {
 		assertWithinBalance({ allowance: owner.annualAllowance, requestedByYear, usedByYear: usage.total });
 	}
 
+	/**
+	 * Serializes everything that changes one employee's requests or allowance (create, edit, cancel, allowance
+	 * change, deactivation): they all take this lock first. FOR NO KEY UPDATE, not FOR UPDATE: inserting a
+	 * notification or history row that references this user takes FOR KEY SHARE on it, which FOR UPDATE would
+	 * block. A review holding the request row lock would then wait for a cancel holding this one, while the
+	 * cancel waits for the request row: a deadlock. FOR NO KEY UPDATE still conflicts with itself.
+	 */
 	private async lockUser(m: EntityManager, userId: string): Promise<UserEntity> {
 		const user = await m
 			.getRepository(UserEntity)
-			.findOne({ where: { id: userId }, lock: { mode: "pessimistic_write" } });
+			.findOne({ where: { id: userId }, lock: { mode: "for_no_key_update" } });
 		if (!user) throw new NotFoundError("User");
 		// Checked again under the lock: a deactivation can commit between authentication and this write.
 		if (!user.isActive) {

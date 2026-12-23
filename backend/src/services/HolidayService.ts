@@ -25,12 +25,16 @@ export class HolidayService {
 	async calendar(from: IsoDate, to: IsoDate, m: EntityManager = this.ds.manager): Promise<HolidayCalendar> {
 		const firstYear = Number(from.slice(0, 4));
 		const lastYear = Number(to.slice(0, 4));
-		const holidays = await m.getRepository(PublicHolidayEntity).find({
-			where: { date: Between(`${firstYear}-01-01`, `${lastYear}-12-31`) },
-		});
+		// Years first, holidays second. A year row is written in the same transaction as its holidays
+		// (replaceYear), so once this read sees a year as synced, that import has committed and the next
+		// statement sees all its holidays. The other order could see a first import half-done, between the
+		// two statements: "synced" with no holidays, which would count holidays as working days.
 		const years = await m.getRepository(HolidayYearEntity).find({
 			where: { year: Between(firstYear, lastYear) },
 			select: { year: true },
+		});
+		const holidays = await m.getRepository(PublicHolidayEntity).find({
+			where: { date: Between(`${firstYear}-01-01`, `${lastYear}-12-31`) },
 		});
 		return new HolidayCalendar(holidays, new Set(years.map((y) => y.year)));
 	}

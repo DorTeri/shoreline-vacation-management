@@ -48,8 +48,12 @@ export const formatLongDate = (d: IsoDate) => longFmt.format(toMs(d))
 export const formatMonth = (d: IsoDate) => monthFmt.format(toMs(d))
 export const formatDayMonth = (d: IsoDate) => dayMonthFmt.format(toMs(d))
 export const formatWeekday = (d: IsoDate) => weekdayFmt.format(toMs(d))
-export const formatRange = (start: IsoDate, end: IsoDate) =>
-  start === end ? formatDate(start) : `${formatDayMonth(start)} → ${formatDate(end)}`
+/** "3 Feb → 7 Feb 2027"; both years when they differ ("30 Dec 2026 → 5 Jan 2027"), so it never reads as one year. */
+export function formatRange(start: IsoDate, end: IsoDate): string {
+  if (start === end) return formatDate(start)
+  const from = start.slice(0, 4) === end.slice(0, 4) ? formatDayMonth(start) : formatDate(start)
+  return `${from} → ${formatDate(end)}`
+}
 
 // Timestamps (createdAt, ...) are instants, not calendar dates: shown in the browser's time zone.
 // Slicing the ISO string would give the UTC date, a day off for late-evening or early-morning events.

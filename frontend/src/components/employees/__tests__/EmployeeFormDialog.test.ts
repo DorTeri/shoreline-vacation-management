@@ -123,4 +123,36 @@ describe('EmployeeFormDialog', () => {
 
     expect(fieldText('employee-email')).toContain('Another account already uses this email.')
   })
+
+  it('clears a field error as soon as that field is corrected, and leaves the others', async () => {
+    await mountDialog()
+    await field('employee-allowance').setValue('-3')
+    await field('employee-password').setValue('short')
+    await submit()
+    expect(fieldText('employee-password')).toContain('At least 8 characters.')
+    expect(fieldText('employee-name')).toContain('Full name is required.')
+
+    await field('employee-password').setValue('Welcome2027!')
+
+    // The same words come back as a plain hint, no longer as an error.
+    expect(field('employee-password').attributes('aria-invalid')).toBe('false')
+    expect(field('employee-password').element.parentElement?.querySelector('.text-destructive')).toBeNull()
+    expect(fieldText('employee-name')).toContain('Full name is required.')
+    expect(fieldText('employee-allowance')).toContain('Enter a whole number of days')
+  })
+
+  it('clears a server error once the user changes the input', async () => {
+    vi.mocked(employeesApi.create).mockRejectedValue(
+      apiError(409, 'EMAIL_TAKEN', 'Another account already uses this email.'),
+    )
+    await mountDialog()
+    await field('employee-name').setValue('Erin Walsh')
+    await field('employee-email').setValue('alice@example.com')
+    await field('employee-password').setValue('Welcome2027!')
+    await submit()
+    expect(fieldText('employee-email')).toContain('Another account already uses this email.')
+
+    await field('employee-email').setValue('erin@example.com')
+    expect(fieldText('employee-email')).not.toContain('Another account already uses this email.')
+  })
 })
