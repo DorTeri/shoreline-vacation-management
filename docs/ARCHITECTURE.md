@@ -247,3 +247,40 @@ Added as an extension of the existing day count, not as a second system.
 - **Tests**: the container's holiday client refuses any network call. Fixtures recorded from the real API are loaded
   through the normal sync code with a fake `fetch`, which also simulates outages, timeouts, HTTP errors, invalid
   bodies and 404 years.
+- **Storage** (migration `1766700000000-PublicHolidays`): `public_holidays (date PK, name)`, so a day can't be stored
+  twice, and `public_holiday_years (year PK, holiday_count, synced_at)`, the years that were imported. This is how
+  "no data for 2029" differs from "2029 has no holidays".
+- **Sync command**: `npm run db:sync-holidays [-- 2025 2026]` (default: this year and next year; 2000-2099). It prints
+  one line per year and exits with code 1 if a year was not imported. Running it again changes nothing (no
+  duplicates); a correction from the provider replaces that year as a whole.
+- **Years without data**: `HolidayCalendar` throws `HolidaysUnavailableError` (503 `HOLIDAYS_UNAVAILABLE`, naming the
+  years and the command that imports them) for anything that must count days in a missing year: create, edit, the
+  form's preview, a balance, the overview, an allowance change. Lists, the calendar and the CSV use the `…OrNull`
+  variant: a request in such a year shows "–" as its day count, and the calendar says that year is not imported.
+- **Effect on existing requests**: day counts are derived, never stored. A first import lowers the days of existing
+  requests that contain a weekday holiday, and their balances with them; dates, statuses and history do not change.
+  A later correction of a year moves every request and balance of that year. An approved request is not re-checked
+  against the allowance: if a correction adds a holiday the balance only goes up; if one is removed a balance can go
+  below zero, shown as 0 left, and the validator sees it.
+
+## 10. Concurrency and locking
+
+- **Employee row** (`users`, `SELECT … FOR NO KEY UPDATE`, `VacationRequestService.lockUser` and
+  `EmployeeService.lockEmployee`): taken first by everything that changes one employee's requests or allowance:
+  create, edit and cancel by the owner, an allowance change and a deactivation by a validator. They run one at a time
+  per employee, so the overlap and balance checks never read stale data, and `is_active` is checked again under it.
+- **Request row** (`vacation_requests`, `SELECT … FOR UPDATE`): an approval or rejection locks only the request it
+  decides, then re-checks that it is still pending, so the second of two validators gets `409 NOT_PENDING`. Edit and
+  cancel take it too, after the employee row.
+- **Why `FOR NO KEY UPDATE` on the employee row.** A review inserts a history row and a notification that reference
+  the owner; each foreign key check takes `FOR KEY SHARE` on the owner's `users` row. `FOR UPDATE` conflicts with
+  `FOR KEY SHARE`, `FOR NO KEY UPDATE` does not. With `FOR UPDATE`, a review (holding the request row, waiting for the
+  key-share lock) and the owner's cancel or edit (holding the user row, waiting for the request row) waited for each
+  other: PostgreSQL broke the deadlock by aborting one, answered as a 500. `FOR NO KEY UPDATE` still conflicts with
+  itself, so the per-employee serialization is unchanged.
+- **Tests**: `tests/integration/concurrency.test.ts` sends approve or reject against cancel or edit at the same
+  moment, 15 times per pair. Every outcome is one of the two serial orders (an edit then an approval can both
+  succeed), with exactly the history rows and notifications of what succeeded. Other tests cover two submissions,
+  two validators, an allowance cut or a deactivation against a submission, and two startups on a new database.
+- **Last resort**: a deadlock (40P01) or serialization failure (40001), if one still happens, is answered as
+  `409 CONCURRENT_UPDATE` ("try again"); the transaction wrote nothing. There is no automatic retry.
