@@ -143,7 +143,7 @@ npm test            # 214 tests: 61 unit + 153 integration (needs PostgreSQL, no
 npm run test:unit   # unit tests only, no database
 
 cd frontend
-npm test            # 80 tests
+npm test            # 81 tests
 ```
 
 **Backend.** The integration tests use their own database, **`vacation_management_test`**, which is created and migrated before the run with the credentials from `backend/.env`. They never touch the demo database. Every test starts from empty tables. Set `TEST_DB_NAME` to use another test database.
@@ -161,7 +161,7 @@ npm test            # 80 tests
 - the review actions component;
 - the employee form (validation, server errors shown on the right field) and the employees page (search, refused deactivation);
 - sorting (column toggling, the same order rules as the server) and the sortable column header;
-- the notifications store (a new notification tells the open lists to reload);
+- the notifications store (a new notification tells the open lists to reload) and the dropdown (only its list scrolls, so the header and "Mark all as read" stay in view);
 - the calendar grid and the month timeline, and public holidays in the month and week views;
 - the request form's day breakdown (what the server computed, holidays named, an error with Try again when the count fails);
 - the overview analytics (next time off, who is off, crowded days);

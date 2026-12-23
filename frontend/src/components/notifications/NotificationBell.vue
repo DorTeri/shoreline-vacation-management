@@ -43,8 +43,9 @@ async function open(notification: AppNotification) {
     </DropdownMenuTrigger>
     <DropdownMenuContent
       align="end"
-      class="max-h-[min(32rem,var(--reka-dropdown-menu-content-available-height))] w-84 max-w-[calc(100vw-1rem)] p-1.5"
+      class="flex max-h-[min(32rem,var(--reka-dropdown-menu-content-available-height))] w-84 max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-1.5"
     >
+      <!-- Only the list scrolls: the unread count and "Mark all as read" stay in view however long it is. -->
       <DropdownMenuLabel class="flex items-center justify-between py-2 text-sm"
         >Notifications<span v-if="store.unreadCount" class="text-xs font-normal text-muted-foreground"
           >{{ store.unreadCount }} unread</span
@@ -54,18 +55,20 @@ async function open(notification: AppNotification) {
       <p v-if="!store.items.length" class="px-2 py-6 text-center text-sm text-muted-foreground">
         You're all caught up.
       </p>
-      <DropdownMenuItem
-        v-for="n in store.items"
-        :key="n.id"
-        :class="cn('flex cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2.5', !n.read && 'bg-teal-50/70')"
-        @select="open(n)"
-      >
-        <span :class="cn('mt-1.5 size-2 shrink-0 rounded-full', n.read ? 'bg-zinc-200' : 'bg-teal-600')" />
-        <span class="grid gap-0.5">
-          <span :class="cn('text-sm leading-snug', !n.read && 'font-medium')">{{ n.message }}</span>
-          <span class="text-xs text-muted-foreground">{{ timeAgo(n.createdAt) }}</span>
-        </span>
-      </DropdownMenuItem>
+      <div v-else data-testid="notification-list" class="min-h-0 flex-1 overflow-y-auto">
+        <DropdownMenuItem
+          v-for="n in store.items"
+          :key="n.id"
+          :class="cn('flex cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2.5', !n.read && 'bg-teal-50/70')"
+          @select="open(n)"
+        >
+          <span :class="cn('mt-1.5 size-2 shrink-0 rounded-full', n.read ? 'bg-zinc-200' : 'bg-teal-600')" />
+          <span class="grid gap-0.5">
+            <span :class="cn('text-sm leading-snug', !n.read && 'font-medium')">{{ n.message }}</span>
+            <span class="text-xs text-muted-foreground">{{ timeAgo(n.createdAt) }}</span>
+          </span>
+        </DropdownMenuItem>
+      </div>
       <template v-if="store.unreadCount">
         <DropdownMenuSeparator />
         <!-- A menu item, so it is reachable with the arrow keys; the menu stays open to show the result. -->
